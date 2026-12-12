@@ -492,6 +492,10 @@ final class PodPlayer {
         else save(desired,true);
     }
     boolean ownsRemote(String uri) {return remote && owns(uri,current,remoteDigest);}
+    java.io.FileDescriptor relayDescriptor(String uri) throws IOException {
+        EpisodeRelay running=relay;
+        return running!=null && !running.closed() && running.url().equals(uri)?running.descriptor():null;
+    }
     private boolean owns(String uri,Episode e) { return owns(uri,e,remoteDigest); }
     private static boolean owns(String uri,Episode e,String digest) {
         if (e==null || e.url.isEmpty() || uri==null || uri.isEmpty()) return false;

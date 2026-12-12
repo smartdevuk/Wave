@@ -79,7 +79,7 @@ public class MusicArtworkTest {
         }
         fail("Missing online artwork option");
     }
-    @Test public void recoverThenOptInThenOptOut()throws Exception{
+    @Test public void onlineByDefaultAndHonoursOptOut()throws Exception{
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=c.get();
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(300,TimeUnit.MILLISECONDS);
@@ -88,6 +88,11 @@ public class MusicArtworkTest {
             a.house.selected="RINCON_A";
             a.house.rooms=Collections.singletonList(new Sonos.Room("RINCON_A","Kitchen","192.168.5.12","RINCON_A"));
             View decor=a.getWindow().getDecorView();
+            assertFalse(a.house.prefs.contains(Artwork.ONLINE));
+            assertTrue(Artwork.onlineEnabled(a.house.prefs));
+            toggle(decor);
+            assertFalse(Artwork.onlineEnabled(a.house.prefs));
+            boolean packed=a.getAssets().list("picks").length==100;
             click(decor,"Music");
             await(()->a.musicIndex().state().tracksComplete);
             assertEquals("Lake",a.musicIndex().trackFor(FILE).album);
@@ -112,15 +117,17 @@ public class MusicArtworkTest {
             assertTrue(urls.toString(),urls.contains(ROOT+"bad") && urls.contains(ROOT+"original"));
             assertEquals(1,Collections.frequency(urls,ROOT+"other"));
             assertNull(row[2].getDrawable());
-            assertNull(row[5].getDrawable());
+            if(packed)await(()->{ArtworkTest.draw(decor);return row[5].getDrawable()!=null &&
+                    row[6].getDrawable()!=null && row[7].getDrawable()!=null;});
+            else assertNull(row[5].getDrawable());
             assertFalse(urls.stream().anyMatch(url->url.startsWith("https:")));
             toggle(decor);
             assertTrue(a.house.prefs.getBoolean(Artwork.ONLINE,false));
             await(()->{ArtworkTest.draw(decor);return row[2].getDrawable()!=null &&
                     row[5].getDrawable()!=null && row[6].getDrawable()!=null && row[7].getDrawable()!=null;});
-            assertTrue(urls.contains(catalog.cover("÷","Ed Sheeran").thumbnail));
-            assertTrue(urls.contains(catalog.cover("Turnê Radical Optimism Brasil","Dua Lipa").thumbnail));
-            assertTrue(urls.contains(catalog.cover("Rumours","Fleetwood Mac").thumbnail));
+            assertEquals(!packed,urls.contains(catalog.cover("÷","Ed Sheeran").thumbnail));
+            assertEquals(!packed,urls.contains(catalog.cover("Turnê Radical Optimism Brasil","Dua Lipa").thumbnail));
+            assertEquals(!packed,urls.contains(catalog.cover("Rumours","Fleetwood Mac").thumbnail));
             assertFalse(urls.contains(catalog.cover("Starboy","The Weeknd").thumbnail));
             assertFalse(urls.contains(catalog.cover("21","Adele").thumbnail));
             assertEquals(1,urls.stream().filter(url->url.contains("musicbrainz.org")).count());
@@ -129,7 +136,9 @@ public class MusicArtworkTest {
             toggle(decor);
             assertFalse(a.house.prefs.getBoolean(Artwork.ONLINE,true));
             assertNull(row[2].getDrawable());
-            assertNull(row[5].getDrawable());
+            if(packed)await(()->{ArtworkTest.draw(decor);return row[5].getDrawable()!=null &&
+                    row[6].getDrawable()!=null && row[7].getDrawable()!=null;});
+            else assertNull(row[5].getDrawable());
             assertNotNull(row[3].getDrawable());
         }
     }

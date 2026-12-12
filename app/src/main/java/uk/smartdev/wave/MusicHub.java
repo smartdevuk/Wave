@@ -1,12 +1,9 @@
 package uk.smartdev.wave;
 
 import android.app.AlertDialog;
-import android.content.DialogInterface;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputFilter;
 import android.view.*;
-import android.view.inputmethod.EditorInfo;
 import android.widget.*;
 import java.io.IOException;
 import java.util.*;
@@ -25,6 +22,8 @@ final class MusicHub {
     final MusicScreen screen;
     final LinearLayout root;
     final WaveLists lists;
+    private final PlaylistPicker picker;
+    private long listVersion;
     final PlaylistScreen editor;
     final MusicRanks ranks;
     final Handler ui=new Handler(Looper.getMainLooper());
@@ -58,6 +57,7 @@ final class MusicHub {
     MusicHub(MainActivity a,MusicScreen screen,LinearLayout root) {
         this.a=a; this.screen=screen; this.root=root;
         lists=WaveLists.get(a);
+        picker=new PlaylistPicker(a,screen::dialog);
         ranks=new MusicRanks(this);
         editor=new PlaylistScreen(a,root,lists,new PlaylistScreen.Host(){
             public void back(){closeEditor();}
@@ -82,6 +82,11 @@ final class MusicHub {
     }
     private boolean homeVisible(){return !closed && screen.visible && !custom() && !adding() && screen.isHome();}
     void refresh(){
+        // A queue song may have been saved while this tab was hidden.
+        if(listVersion!=lists.version()){
+            listVersion=lists.version();
+            if(homeVisible() || adding() || !editing.isEmpty())screen.redraw();
+        }
         if(!editing.isEmpty())editor.refresh();
         else if(homeVisible())ranks.refresh();
     }
@@ -167,6 +172,7 @@ final class MusicHub {
         a.gap(root,14);
     }
     void playlistRows(){
+        listVersion=lists.version();
         List<Listing> all=lists.all();
         LinearLayout header=a.row();
         a.flex(header,a.title("Playlists",20),WRAP_CONTENT);
@@ -175,7 +181,7 @@ final class MusicHub {
             a.pad(more,8,0,0);a.button(more,"Show "+(expanded?"fewer":"all")+" playlists",v->{expanded=!expanded;screen.redraw();});
             a.add(header,more,WRAP_CONTENT,44);
         }
-        screen.button(header,"plus","New playlist",()->create(null));
+        screen.button(header,"plus","New playlist",()->picker.create(this::openEditor));
         root.addView(header); a.gap(root,3);
         LinearLayout card=a.col(); card.setBackground(a.box(PANEL,BORDER,16));root.addView(card);
         if(all.isEmpty() && saved.isEmpty()){
@@ -185,7 +191,7 @@ final class MusicHub {
             names.addView(a.label("Create a playlist",15,INK));a.gap(names,3);
             names.addView(a.text("Or hold any track or album to add it.",13,SUB,"sans-serif"));
             a.flex(row,names,WRAP_CONTENT);a.add(row,screen.glyph("right",SUB,18),23,23);
-            a.button(row,"Create a playlist",v->create(null));
+            a.button(row,"Create a playlist",v->picker.create(this::openEditor));
             card.addView(row);return;
         }
         int count=0;
@@ -250,45 +256,18 @@ final class MusicHub {
         a.add(bar,done,58,43);root.addView(bar);a.gap(root,14);
     }
     boolean canSave(Entry e){return e!=null && (e.playable || e.folder && ("album".equals(e.kind)||"playlist".equals(e.kind)));}
-    private void create(Consumer<String> then){
-        EditText name=new EditText(a);name.setHint("Playlist name"); name.setSingleLine(); name.setTextColor(INK);name.setHintTextColor(FAINT);
-        name.setImeOptions(EditorInfo.IME_ACTION_DONE);name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(WaveLists.NAME_LIMIT)});
-        LinearLayout body=a.col();a.pad(body,21,11,0);body.addView(name);
-        AlertDialog dialog=screen.dialog(new AlertDialog.Builder(a).setTitle("New playlist").setView(body)
-                .setNegativeButton("Cancel",null).setPositiveButton("Create",null));
-        View create=dialog.getButton(DialogInterface.BUTTON_POSITIVE);
-        create.setOnClickListener(v->{
-            try{
-                Listing l=lists.create(name.getText().toString());
-                dialog.dismiss();
-                if(then!=null)then.accept(l.id);
-                else openEditor(l.id);
-            } catch(IllegalArgumentException invalid){name.setError(invalid.getMessage());}
-            catch(android.database.SQLException failure){screen.tell("Couldn’t save a playlist on this phone.");}
-        });
-        name.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_DONE){create.performClick();return true;}return false;});
-        name.requestFocus();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-    }
-    private void chooseList(Consumer<String> next){
-        if(adding()){next.accept(adding);return;}
-        List<Listing> all=lists.all();
-        if(!editing.isEmpty())all.removeIf(item->item.id.equals(editing));
-        if(all.isEmpty()){create(next);return;}
-        String[] names=new String[all.size()+1];
-        for(int i=0;i<all.size();i++)names[i]=all.get(i).name;
-        names[all.size()]="+  New playlist";
-        screen.dialog(new AlertDialog.Builder(a).setTitle("Add to playlist").setItems(names,(d,i)->{
-            if(i==all.size())create(next);else next.accept(all.get(i).id);
-        }).setNegativeButton("Cancel",null));
+    private void chooseList(String trackUri,Consumer<String> next){
+        if(adding())next.accept(adding);
+        else picker.choose(editing,trackUri,next);
     }
     void add(Entry entry){
         if(!canSave(entry))return;
-        chooseList(id->{
+        chooseList(entry.folder?"":entry.uri,id->{
             if(!entry.folder){save(id,Collections.singletonList(entry));return;}
             prepare("Reading "+entry.title,room->MusicBatch.expand(room,entry),tracks->save(id,tracks));
         });
     }
-    void saveAs(List<Entry> items){chooseList(id->save(id,items));}
+    void saveAs(List<Entry> items){chooseList("",id->save(id,items));}
     private void save(String id,List<Entry> tracks){
         Listing before=lists.find(id);
         if(before==null){screen.tell("That playlist no longer exists.");return;}
@@ -298,8 +277,7 @@ final class MusicHub {
             final int result=count;
             ui.post(()->{
                 if(closed)return;
-                screen.tell(result<0?"Couldn’t save these tracks.":result==0?"Already in "+before.name:
-                        "Added "+(result==1?"1 track":result+" tracks")+" to "+before.name);
+                screen.tell(PlaylistPicker.confirmation(result,before.name));
                 if(screen.visible && (adding() || id.equals(editing) || homeVisible()))screen.redraw();
             });
         });

@@ -523,16 +523,23 @@ public final class Sonos {
     public static final class Item {
         public final String title, subtitle, art, uri, meta;
         public final int index;
+        final String artist, album;
+        final int duration;
         /** FV:2 entries can reference a browsable collection without a playable URI. */
         final String referenceTitle, feed, musicId;
         final boolean podcast, shortcut;
         public Item(String title, String subtitle, String art, String uri, String meta, int index) {
-            this(title,subtitle,art,uri,meta,index,null,null);
+            this(title,subtitle,art,uri,meta,index,subtitle,"",-1);
+        }
+        Item(String title,String subtitle,String art,String uri,String meta,int index,
+             String artist,String album,int duration) {
+            this(title,subtitle,art,uri,meta,index,artist,album,duration,null,null);
         }
         private Item(String title, String subtitle, String art, String uri, String meta, int index,
-                     Element wrapper, Element inner) {
+                     String artist,String album,int duration,Element wrapper,Element inner) {
             this.title=first(title); this.subtitle=first(subtitle); this.art=first(art);
             this.uri=first(uri); this.meta=first(meta); this.index=index;
+            this.artist=first(artist); this.album=first(album); this.duration=duration;
             if (wrapper==null) {
                 referenceTitle=this.title; feed=musicId=""; podcast=shortcut=false;
                 return;
@@ -690,9 +697,12 @@ public final class Sonos {
                     if (meta.isEmpty()) meta=RADIO_METADATA.replace("<dc:title>Wave</dc:title>",
                             "<dc:title>"+escaped(title)+"</dc:title>");
                 }
-                rows.add("FV:2".equals(source)
-                        ? new Item(title,subtitle,art,resource,meta,offset+rows.size()+1,tag,inner)
-                        : new Item(title,subtitle,art,resource,meta,offset+rows.size()+1));
+                String artist=first(optional(tag,"creator"),optional(tag,"artist"),optional(inner,"creator"),optional(inner,"artist"));
+                String album=first(optional(tag,"album"),optional(inner,"album"));
+                Element res=(Element)tag.getElementsByTagNameNS("*","res").item(0);
+                int duration=res==null?-1:seconds(res.getAttribute("duration"));
+                rows.add(new Item(title,subtitle,art,resource,meta,offset+rows.size()+1,
+                        artist,album,duration,"FV:2".equals(source)?tag:null,inner));
             }
             if (rows.size()-previous != returned) throw new IOException("Sonos returned an incomplete list.");
             start+=returned;

@@ -116,7 +116,7 @@ final class MusicHistory {
 
     // The saved queue ID is ephemeral. Recreate a local-library entry from
     // the stable network path instead. No provider session descriptors are kept.
-    private static String metadata(String id,String title,String artist,String album,String uri) {
+    static String metadata(String id,String title,String artist,String album,String uri) {
         return "<DIDL-Lite xmlns='urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/' "+
                 "xmlns:dc='http://purl.org/dc/elements/1.1/' xmlns:upnp='urn:schemas-upnp-org:metadata-1-0/upnp/'>"+
                 "<item id='"+Sonos.escaped(id)+"' parentID='A:TRACKS' restricted='true'>"+

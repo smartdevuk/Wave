@@ -11,6 +11,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.*;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -37,7 +38,10 @@ final class SonosScreen {
     private TextView room, state, title, artist, album, elapsed, duration, volumeValue, hint;
     private ImageView cover;
     private Glyph sourceIcon;
-    private Level scrub, volume;
+    private WaveformBar scrub;
+    private final PlayerWaveform waveform;
+    private Level volume;
+    private String currentTrack="",dragTrack="";
     private Icon centre, statusDot;
     private View back, next, episodeLink, queueLink;
     private LinearLayout queuePreview, neighbours;
@@ -77,6 +81,7 @@ final class SonosScreen {
         this.root=root;
         house=a.house;
         build();
+        waveform=new PlayerWaveform(a,scrub);
     }
 
     void show() {
@@ -103,6 +108,7 @@ final class SonosScreen {
 
     void hide() {
         visible=false;
+        resetTimeline();
         ui.removeCallbacks(tick);
         generation++;
         polling=false;
@@ -137,12 +143,13 @@ final class SonosScreen {
         empty.setVisibility(online?View.GONE:View.VISIBLE);
         card.setVisibility(online?View.VISIBLE:View.GONE);
         if (!online) {
+            resetTimeline();
             hint.setText(!house.problem.isEmpty()?house.problem:house.busy.isEmpty()?
                     "Find a room on the Stream tab to control your speakers.":"Looking for your speakers…");
             return;
         }
         room.setText(a.destinationName());
-        roomLine.setContentDescription(a.destinationName()+", choose destination");
+        if(android.os.Build.VERSION.SDK_INT>=30)roomLine.setStateDescription(a.destinationName());
         updateVolume();
         updateRooms();
         draw();
@@ -192,20 +199,22 @@ final class SonosScreen {
         GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{0xff2a1e3d,0xff1d172a,0xff16131f});
         bg.setCornerRadius(a.dp(19)); bg.setStroke(a.dp(1),0xff524167);
-        player.setBackground(bg); a.pad(player,17,11,7);
+        player.setBackground(bg); a.pad(player,17,9,6);
         card.addView(player);
 
         LinearLayout header=a.row();
         roomLine=a.row(); roomLine.setBackground(a.touch(0,0,10));
+        a.add(roomLine,new Icon(a,"group",PURPLE,21),22,24);
+        a.gap(roomLine,8);
         room=a.title("",a.getResources().getConfiguration().screenWidthDp<350?17:20); a.ellipsise(room);
         LinearLayout.LayoutParams name=a.lp(WRAP_CONTENT,WRAP_CONTENT); name.weight=1;
         roomLine.addView(room,name);
         a.gap(roomLine,4);
         a.add(roomLine,new Icon(a,"chevron",PURPLE,18),20,24);
-        a.button(roomLine,"Choose room",v->a.choose());
+        a.button(roomLine,"Add or remove rooms",v->manageRooms());
         FrameLayout slot=new FrameLayout(a);
         slot.addView(roomLine,new FrameLayout.LayoutParams(WRAP_CONTENT,MATCH_PARENT,Gravity.START));
-        a.flex(header,slot,46); a.gap(header,6);
+        a.flex(header,slot,48); a.gap(header,6);
         status=a.row(); a.pad(status,10,6,6);
         statusDot=new Icon(a,"dot",GREEN,8); a.add(status,statusDot,9,10); a.gap(status,6);
         state=a.mono("",11,GREEN); state.setLetterSpacing(.035f); status.addView(state);
@@ -224,25 +233,38 @@ final class SonosScreen {
         meta.addView(title); a.pad(artist,0,6,0); meta.addView(artist); a.pad(album,0,4,0); meta.addView(album);
         a.flex(detail,meta,WRAP_CONTENT);
         player.addView(detail);
-        a.gap(player,12);
+        a.gap(player,14);
 
-        timeline=a.row();
-        elapsed=a.mono("0:00",11,SUB);
-        duration=a.mono("0:00",11,SUB);
-        scrub=new Level(a,false);
-        scrub.setContentDescription("Seek in track");
-        timeline.addView(elapsed); a.gap(timeline,4); a.flex(timeline,scrub,42); a.gap(timeline,4);
-        timeline.addView(duration);
+        timeline=a.col();
+        scrub=new WaveformBar(a);
+        a.add(timeline,scrub,MATCH_PARENT,54);
         scrub.setOnSeekBarChangeListener(new Slider(){
-            @Override public void onStartTrackingTouch(SeekBar b){scrubbing=true;}
-            @Override public void onStopTrackingTouch(SeekBar b) {scrubbing=false; seek(b.getProgress());}
+            @Override public void onStartTrackingTouch(SeekBar b){
+                scrubbing=true;dragTrack=currentTrack;elapsed.setTextColor(PURPLE);
+            }
+            @Override public void onStopTrackingTouch(SeekBar b) {
+                scrubbing=false;elapsed.setTextColor(SUB);
+                if(!scrub.cancelled() && !dragTrack.isEmpty() && dragTrack.equals(currentTrack))
+                    seek(b.getProgress());
+                else if(!dragTrack.equals(currentTrack))draw();
+                else updateTime();
+            }
             @Override public void onProgressChanged(SeekBar b,int value,boolean user) {
-                if (user) { elapsed.setText(clock(value)); if(!scrubbing) seek(value); }
+                if (!user || scrubbing && !dragTrack.equals(currentTrack))return;
+                elapsed.setText(clock(value));
+                if(!scrubbing)seek(value);
             }
         });
         player.addView(timeline);
 
         controls=a.row(); controls.setGravity(Gravity.CENTER);
+        elapsed=a.mono("0:00",12,SUB);
+        duration=a.mono("0:00",12,SUB);
+        duration.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        for(TextView t:new TextView[]{elapsed,duration}){
+            t.setMaxLines(1);
+            t.setAutoSizeTextTypeUniformWithConfiguration(a.dp(9),a.dp(12),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        }
         back=new Glyph("previous",PASTEL,26);
         next=new Glyph("next",PASTEL,26);
         centre=new Glyph("play",DEEP,29); centre.setBackground(a.touch(PURPLE,0,32));
@@ -250,20 +272,23 @@ final class SonosScreen {
         a.button(back,"Previous track",v->skip(false));
         a.button(next,"Next track",v->skip(true));
         a.button(centre,"Play",v->togglePlayback());
-        int space=a.getResources().getConfiguration().screenWidthDp<350 ? 12:24;
-        a.add(controls,back,52,52); a.gap(controls,space);
-        a.add(controls,centre,58,58); a.gap(controls,space);
-        a.add(controls,next,52,52);
-        a.pad(controls,0,4,8); player.addView(controls);
+        int width=a.getResources().getConfiguration().screenWidthDp;
+        int space=Math.max(1,Math.min(22,(width-332)/3));
+        a.flex(controls,elapsed,44);
+        a.add(controls,back,48,48); a.gap(controls,space);
+        a.add(controls,centre,56,56); a.gap(controls,space);
+        a.add(controls,next,48,48);
+        a.flex(controls,duration,44);
+        a.pad(controls,0,8,7); player.addView(controls);
 
         volumeLine=a.row();
         Icon sound=new Icon(a,"volume",PURPLE,22);
         sound.setBackground(a.touch(0,0,20));
         a.button(sound,"Show room mixer",v->manageRooms());
         volume=new Level(a,false); volumeValue=a.mono("",14,PASTEL);
-        volumeValue.setGravity(Gravity.CENTER);
-        a.add(volumeLine,sound,36,46); a.flex(volumeLine,volume,46); a.gap(volumeLine,4);
-        a.add(volumeLine,volumeValue,36,46);
+        volumeValue.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        a.add(volumeLine,sound,42,48); a.flex(volumeLine,volume,48);
+        a.add(volumeLine,volumeValue,32,48);
         volume.setOnSeekBarChangeListener(new Slider(){
             @Override public void onStartTrackingTouch(SeekBar b){adjusting=true;dragKey=volumeKey();}
             @Override public void onStopTrackingTouch(SeekBar b){
@@ -277,14 +302,7 @@ final class SonosScreen {
                 house.setVolume(volumeKey(),value,!adjusting);
             }
         });
-        a.gap(volumeLine,5);
-        LinearLayout manage=a.row();
-        manage.setBackground(a.touch(0xff302441,0xff514064,12));
-        a.pad(manage,10,0,0);a.add(manage,new Icon(a,"group",PURPLE,19),21,22);
-        a.gap(manage,5);manage.addView(a.label("Rooms",14,PASTEL));
-        a.button(manage,"Add or remove rooms",v->manageRooms());
-        a.add(volumeLine,manage,WRAP_CONTENT,41);
-        player.addView(volumeLine);a.gap(player,4);
+        player.addView(volumeLine);
 
         buildPreview();
         a.gap(card,17);
@@ -401,8 +419,18 @@ final class SonosScreen {
             if(library)Artwork.music(cover,url,by,extra,now.trackUri,96);
             else Artwork.load(cover,url,fallback,96);
         }
+        bindCoverSave(library);
         boolean seekable=loaded && !tv() && !capture && !radio() && now.duration>0 && now.position>=0;
         timeline.setVisibility(seekable?View.VISIBLE:View.GONE);
+        elapsed.setVisibility(seekable?View.VISIBLE:View.INVISIBLE);
+        duration.setVisibility(seekable?View.VISIBLE:View.INVISIBLE);
+        String identity=seekable?selected+"\n"+now.uri+"\n"+now.trackUri+"\n"+now.track+"\n"+now.duration:"";
+        if(!currentTrack.equals(identity)){
+            currentTrack=identity;
+            if(!seekable)resetTimeline();
+            else waveform.bind(now,podcast);
+        }
+        scrub.setEnabled(seekable && !changing);
         if(seekable && !scrubbing) {
             scrub.setMax(now.duration);
             scrub.setKeyProgressIncrement(10);
@@ -423,10 +451,21 @@ final class SonosScreen {
     }
     private void updateTime() {
         if(now==null || scrubbing || timeline.getVisibility()!=View.VISIBLE) return;
-        int delta=playing()?(int)((SystemClock.elapsedRealtime()-timestamp)/1000):0;
+        long millis=playing()?Math.max(0,SystemClock.elapsedRealtime()-timestamp):0;
+        int delta=(int)(millis/1000);
         int current=Math.min(now.duration,now.position+delta);
-        scrub.setProgress(current);
+        scrub.position(current,(millis%1000)/1000f);
         elapsed.setText(clock(current));
+        scrub.describe(elapsed.getText().toString(),duration.getText().toString());
+    }
+    private void resetTimeline(){
+        currentTrack=dragTrack="";scrubbing=false;
+        elapsed.setTextColor(SUB);
+        waveform.cancel();
+    }
+    void waveformChanged(){
+        resetTimeline();
+        if(visible && connected())draw();
     }
 
     private PodPlayer podcast(){
@@ -491,7 +530,7 @@ final class SonosScreen {
         for(MainActivity.Fader f:roomFaders)f.update();
     }
 
-    /** Only query the three neighbouring tracks, never the whole queue on
+    /** Only query the ten neighbouring tracks, never the whole queue on
      * each transport refresh. A late response must not replace a newer room. */
     private void buildPreview(){
         queuePreview=a.col();card.addView(queuePreview);
@@ -653,8 +692,54 @@ final class SonosScreen {
             a.button(row,desc+item.title,v->{
                 if(queued() && preview==page && current==now.track)play(room,Collection.QUEUE,item);
             });
+            if(MusicHistory.library(item.uri))bindSave(row,item);
             neighbours.addView(row);
         }
+    }
+
+    private static final View.AccessibilityDelegate SAVE_LABEL=new View.AccessibilityDelegate(){
+        @Override public void onInitializeAccessibilityNodeInfo(View host,AccessibilityNodeInfo info){
+            super.onInitializeAccessibilityNodeInfo(host,info);
+            info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_LONG_CLICK);
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_LONG_CLICK,"Add to playlist"));
+        }
+    };
+    private void bindSave(View view,Item item){
+        view.setOnLongClickListener(v->{saveTrack(item);return true;});
+        view.setAccessibilityDelegate(SAVE_LABEL);
+    }
+    private void bindCoverSave(boolean library){
+        if(library){
+            cover.setContentDescription("Album cover, "+now.title);
+            bindSave(cover,new Item(now.title,now.artist,now.art,now.trackUri,"",now.track,
+                    now.artist,now.album,now.duration));
+        }else if(cover.isLongClickable()){
+            cover.setOnLongClickListener(null);
+            cover.setLongClickable(false);
+            cover.setAccessibilityDelegate(null);
+            cover.setContentDescription(null);
+        }
+    }
+    private void saveTrack(Item item){
+        if(!MusicHistory.library(item.uri)){
+            toast("Only music library tracks can be added to a Wave playlist.");
+            return;
+        }
+        new PlaylistPicker(a,this::queuePopup).choose("",item.uri,id->{
+            WaveLists lists=WaveLists.get(a);
+            WaveLists.Listing target=lists.find(id);
+            if(target==null){toast("That playlist no longer exists.");return;}
+            LibraryIndex index=a.musicIndex();
+            reads.execute(()->{
+                int count;
+                try{
+                    MusicCatalog.Entry track=WaveLists.fromQueue(item,index);
+                    count=track==null?-1:lists.add(id,java.util.Collections.singletonList(track));
+                }catch(RuntimeException failure){count=-1;}
+                String result=PlaylistPicker.confirmation(count,target.name);
+                ui.post(()->toast(result));
+            });
+        });
     }
 
     private interface Action {void call(Room room) throws Exception;}
@@ -706,8 +791,16 @@ final class SonosScreen {
         });
     }
     private void seek(int seconds) {
-        if (now==null || now.duration<=0 || changing) return;
-        transport("Seek",r->Sonos.seek(r.ip,seconds));
+        if (now==null || now.duration<=0 || changing || currentTrack.isEmpty()) return;
+        // Keep the thumb at the chosen time until the coordinator confirms it.
+        int old=now.position;
+        long observed=timestamp;
+        Now track=now;
+        now.position=seconds;timestamp=SystemClock.elapsedRealtime();
+        commit(house.leader(),"Seek",r->Sonos.seek(r.ip,seconds),null,()->{
+            if(now==track){now.position=old;timestamp=observed;}
+            toast("Couldn’t seek on this source.");
+        });
     }
     private void togglePlayback() {
         if(capture()) {
@@ -740,8 +833,21 @@ final class SonosScreen {
     }
     private void closeSheet() {
         cancelRead();
+        if(queueDialog!=null)queueDialog.dismiss();
+        queueDialog=null;
         if(sheet!=null) sheet.dismiss();
         sheet=null;
+    }
+    // Keep the full queue (including its current page and scroll position) underneath
+    // the row menu and playlist chooser. Only transport changes close the queue itself.
+    private AlertDialog queueDialog;
+    private AlertDialog queuePopup(AlertDialog.Builder builder){
+        if(queueDialog!=null)queueDialog.dismiss();
+        AlertDialog dialog=builder.create();
+        queueDialog=dialog;
+        dialog.setOnDismissListener(ignored->{if(queueDialog==dialog)queueDialog=null;});
+        dialog.show();
+        return dialog;
     }
     private AlertDialog showSheet(AlertDialog.Builder b) {
         closeSheet();
@@ -807,6 +913,10 @@ final class SonosScreen {
                 int max=Math.max(170,(int)(a.getResources().getConfiguration().screenHeightDp*(paged?.49f:.56f)));
                 a.add(body,list,MATCH_PARENT,Math.min(max,rows.size()*67+8));
                 if (section==Collection.QUEUE) {
+                    list.setOnItemLongClickListener((parent,v,pos,id)->{
+                        saveTrack(rows.get(pos));
+                        return true;
+                    });
                     clear.setVisibility(View.VISIBLE);
                     clear.setOnClickListener(v->clearQueue(r,page));
                     int from=rows.get(0).index;
@@ -1001,15 +1111,18 @@ final class SonosScreen {
         int pos=item.index-1;
         List<String> labels=new ArrayList<>();
         List<Integer> destination=new ArrayList<>();
+        if(MusicHistory.library(item.uri)){labels.add("Add to playlist");destination.add(-1);}
         if(pos>0) { labels.add("Move up");destination.add(item.index-1); }
         if(pos+1<total) { labels.add("Move down");destination.add(item.index+1); }
         if(pos>1) { labels.add("Move to top");destination.add(1); }
         if(pos+2<total) { labels.add("Move to bottom");destination.add(total); }
         labels.add("Remove from queue");destination.add(0);
-        showSheet(new AlertDialog.Builder(a).setTitle(item.title)
-                .setNegativeButton("Back",(d,i)->browse(Collection.QUEUE,item.index))
+        queuePopup(new AlertDialog.Builder(a).setTitle(item.title)
+                .setNegativeButton("Back",null)
                 .setItems(labels.toArray(new String[0]),(d,index)->{
                     int to=destination.get(index);
+                    if(to<0){saveTrack(item);return;}
+                    closeSheet();
                     commit(r,to==0?"Remove track":"Move track",room->{
                         verify(room,item);
                         if(to==0) Sonos.removeQueue(room.ip,item.index);

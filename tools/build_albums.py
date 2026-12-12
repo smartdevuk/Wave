@@ -59,7 +59,7 @@ Wave compares these credits with albums in the local Sonos index. It groups matc
 
 The separate [cover reference](covers.tsv) lists the chart artist, title, thumbnail provider, album ID and HTTPS thumbnail URL. It includes 97 [Deezer](https://www.deezer.com/) and three [Spotify](https://open.spotify.com/) album listings. The app matches the artist and album locally, including edition aliases. For entries that share a chart slot, the exact edition takes priority.
 
-The app uses artwork supplied by Sonos first. Only listeners who enable online artwork request the matching thumbnails. Open **Global top 100 → Sources** to follow links to the current picks. All cover images belong to their respective rights holders. The APK and source tree contain the references only.
+The release APK includes one small backup thumbnail per entry, so picks also work with online artwork off. A working cover from your Sonos library takes priority. Open **Global top 100 → Sources** for provider links. All cover images belong to their respective rights holders. Before building, run `python3 tools/fetch_covers.py` to restore the verified thumbnails from the release APK or their providers.
 
 When refreshing the chart, check each new artist and album in the provider's catalogue and update `covers.tsv`. The keys are credits, so a reordered chart keeps the same artwork. `PopularAlbumsTest` checks all 100 titles, unique HTTPS thumbnail references and edition matching.
 

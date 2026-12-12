@@ -51,12 +51,15 @@ final class PopularAlbums {
 
     static final class Cover {
         final String title,provider,link,thumbnail;
+        private final String file;
+        String file(){return file;}
         private Cover(String[] fields){
             title=fields[1];
             boolean spotify="spotify".equals(fields[2]);
             provider=spotify?"Spotify":"Deezer";
             link=(spotify?"https://open.spotify.com/album/":"https://www.deezer.com/album/")+fields[3];
             thumbnail=fields[4];
+            file="picks/"+fields[2]+"-"+fields[3]+".jpg";
         }
     }
     // Pin each thumbnail to its credit, never its chart position. A chart update

@@ -61,6 +61,9 @@ public final class EpisodeRelay implements AutoCloseable {
     }
 
     public String url() { return url; }
+    // The relay may be serving an already unlinked temporary file. The analyser
+    // borrows its descriptor and never changes the relay's positional reads.
+    FileDescriptor descriptor() throws IOException {return fileHandle.getFD();}
     public String mime() { return type; }
     public long bytesSent() { return sent.get(); }
     public boolean closed() { return closed; }

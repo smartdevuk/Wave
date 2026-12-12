@@ -21,6 +21,8 @@ import java.util.concurrent.*;
 /** Speaker and podcast images live in memory. Optional album lookups have a separate cache. */
 final class Artwork {
     static final String ONLINE="onlineAlbumArt";
+    // An explicit choice, including a previous opt-out, always wins on upgrade.
+    static boolean onlineEnabled(SharedPreferences prefs){return prefs.getBoolean(ONLINE,true);}
     private static final Handler main=new Handler(Looper.getMainLooper());
     private static final int WORKERS=2, MAX_BYTES=6*1024*1024;
     private static final ExecutorService pool=Executors.newFixedThreadPool(WORKERS);
@@ -45,9 +47,44 @@ final class Artwork {
     private static final class Album {
         final String url,artist,title,uri;
         final int dp;
+        PopularAlbums.Cover pick;
+        boolean usingPick;
         Album(String url,String artist,String title,String uri,int dp){
             this.url=url;this.artist=artist;this.title=title;this.uri=uri;this.dp=dp;
         }
+    }
+
+    static void pick(ImageView view,MusicCatalog.Entry item,PopularAlbums.Cover ref){
+        Album album=new Album(item.art,item.artist,item.title,"",0);
+        album.pick=ref;
+        albums.put(view,album);
+        bind(view,item.art,null,0,album);
+    }
+    private static Bitmap bundled(Context app,PopularAlbums.Cover cover){
+        if(cover==null)return null;
+        Bitmap hit=cache.get(cover.file());
+        if(hit!=null)return hit;
+        try(InputStream in=app.getAssets().open(cover.file())){
+            Bitmap b=BitmapFactory.decodeStream(in);
+            if(b!=null)cache.put(cover.file(),b);
+            return b;
+        }catch(IOException missing){return null;}
+    }
+    // Show chart art while Sonos responds, even if a stale speaker URL takes
+    // several seconds to time out. Never replace a real cover that arrived first.
+    private static void preview(ImageView v,Album album){
+        Context app=v.getContext().getApplicationContext();
+        WeakReference<ImageView> ref=new WeakReference<>(v);
+        local.execute(()->{
+            Bitmap art=bundled(app,album.pick);
+            if(art!=null)main.post(()->{
+                ImageView view=ref.get();
+                if(view!=null && albums.get(view)==album && view.getDrawable()==null){
+                    album.usingPick=true;
+                    view.setImageBitmap(art);
+                }
+            });
+        });
     }
 
     static void music(ImageView view,MusicCatalog.Entry item,int dp) {
@@ -72,7 +109,7 @@ final class Artwork {
     static void refresh(MainActivity activity,boolean all) {
         for(ImageView v:new ArrayList<>(albums.keySet())){
             Album album=albums.get(v);
-            if(album!=null && v.getContext()==activity && (all || (v.getDrawable()==null && !tickets.containsKey(v))))
+            if(album!=null && v.getContext()==activity && (all || ((v.getDrawable()==null || album.usingPick) && !tickets.containsKey(v))))
                 bind(v,album.url,null,album.dp,album);
         }
     }
@@ -82,6 +119,15 @@ final class Artwork {
         albums.remove(view);
         bind(view,url,fallbackUrl,sizeDp,null);
     }
+    // A successfully decoded tracking pixel or transparent placeholder is not a cover.
+    private static boolean blankPick(Album album,Bitmap bitmap){
+        if(album==null || album.pick==null || bitmap==null)return false;
+        if(Math.min(bitmap.getWidth(),bitmap.getHeight())<=2)return true;
+        if(!bitmap.hasAlpha())return false;
+        for(int y=1;y<10;y++)for(int x=1;x<10;x++)
+            if((bitmap.getPixel(bitmap.getWidth()*x/10,bitmap.getHeight()*y/10)>>>24)>0)return false;
+        return true;
+    }
     private static void bind(ImageView view,String url,String fallbackUrl,int sizeDp,Album album) {
         Request previous=tickets.remove(view);
         if (previous!=null) previous.cancel(view);
@@ -89,8 +135,10 @@ final class Artwork {
         if (first.isEmpty()) first=other;
         if (first.equals(other)) other="";
         Bitmap cached=first.isEmpty()?null:cache.get(first);
-        if (cached!=null) { view.setImageBitmap(cached); return; }
+        if(album!=null)album.usingPick=false;
+        if (cached!=null && !blankPick(album,cached)) { view.setImageBitmap(cached); return; }
         view.setImageDrawable(null);
+        if(album!=null && album.pick!=null)preview(view,album);
         if (first.isEmpty() && album==null) return;
         Request r=new Request(view,first,other,sizeDp,album);
         tickets.put(view,r);
@@ -114,6 +162,7 @@ final class Artwork {
         final Rect bounds=new Rect();
         final Album album;
         PopularAlbums.Cover reference;
+        Bitmap packaged;
         final ArrayDeque<String> alternatives=new ArrayDeque<>();
         String url,artist,title;
         Job job;
@@ -181,6 +230,7 @@ final class Artwork {
         void finish(ImageView v,Bitmap b) {
             job=null;
             if (v==null || tickets.get(v)!=this) return;
+            if(blankPick(album,b))b=null;
             if(b==null){
                 if(!alternatives.isEmpty()){
                     url=alternatives.remove();
@@ -189,7 +239,13 @@ final class Artwork {
                 if(album!=null && v.getContext() instanceof MainActivity){
                     MainActivity a=(MainActivity)v.getContext();
                     if(!checkedIndex){lookup(a.getApplicationContext(),a.musicIndex());return;}
-                    if(!artist.isEmpty() && !title.isEmpty() && a.house.prefs.getBoolean(ONLINE,false)){
+                    if(packaged!=null){
+                        cancel(v);
+                        album.usingPick=true;
+                        v.setImageBitmap(packaged);
+                        return;
+                    }
+                    if(!artist.isEmpty() && !title.isEmpty() && onlineEnabled(a.house.prefs)){
                         if(visible(v))search(v,a.house.prefs);
                         else resume(v);
                         return;
@@ -197,7 +253,10 @@ final class Artwork {
                 }
             }
             cancel(v);
-            if (b!=null) v.setImageBitmap(b);
+            if (b!=null) {
+                if(album!=null)album.usingPick=false;
+                v.setImageBitmap(b);
+            }
         }
         void resume(ImageView v){
             if(visible(v))fetch(v);
@@ -218,11 +277,12 @@ final class Artwork {
                         match=PopularAlbums.read(app).cover(release,credit);
                 }catch(IOException ignored){ /* The general cover search is independent of the chart. */ }
                 PopularAlbums.Cover candidateCover=match;
+                Bitmap localCover=bundled(app,candidateCover);
                 main.post(()->{
                     ImageView view=target.get();
                     if(view==null || tickets.get(view)!=this)return;
                     checkedIndex=true;resolving=false;
-                    artist=credit;title=release;reference=candidateCover;
+                    artist=credit;title=release;reference=candidateCover;packaged=localCover;
                     for(String option:options){
                         String candidate=clean(option);
                         if(!candidate.isEmpty() && !candidate.equals(url))alternatives.add(candidate);
@@ -242,7 +302,7 @@ final class Artwork {
             resolving=true;wanted=true;
             onViewAttachedToWindow(v); // Keep tracking visibility while queued for the online service.
             (cover==null?online:chart).execute(()->{
-                java.util.function.BooleanSupplier allowed=()->wanted && prefs.getBoolean(ONLINE,false);
+                java.util.function.BooleanSupplier allowed=()->wanted && onlineEnabled(prefs);
                 Bitmap result=cover==null?CoverLookup.find(app,artist,title,allowed):
                         CoverLookup.thumbnail(app,cover,allowed);
                 main.post(()->{
@@ -250,13 +310,13 @@ final class Artwork {
                     if(view==null || tickets.get(view)!=this)return;
                     resolving=false;
                     if(!wanted || !visible(view))return; // Pre-draw will resume if this row reappears.
-                    if(result==null && cover!=null && prefs.getBoolean(ONLINE,false)){
+                    if(result==null && cover!=null && onlineEnabled(prefs)){
                         reference=null;
                         search(view,prefs);
                         return;
                     }
                     cancel(view);
-                    if(result!=null && prefs.getBoolean(ONLINE,false)){
+                    if(result!=null && onlineEnabled(prefs)){
                         cache.put(key,result);
                         view.setImageBitmap(result);
                     }
@@ -339,7 +399,7 @@ final class Artwork {
             HttpURLConnection h=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);
             h.setConnectTimeout(4500); h.setReadTimeout(6500);
             h.setInstanceFollowRedirects(false); h.setUseCaches(false);
-            h.setRequestProperty("User-Agent","Wave/2.5 (Android podcast and Sonos player)");
+            h.setRequestProperty("User-Agent","Wave/2.6 (Android podcast and Sonos player)");
             h.setRequestProperty("Accept","image/*");
             try {
                 int response=h.getResponseCode();

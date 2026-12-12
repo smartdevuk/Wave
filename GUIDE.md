@@ -1,8 +1,8 @@
-# Wave 2.5.0 guide
+# Wave 2.6.0 guide
 
-[Download the Android app](downloads/Wave-2.5.0.apk?raw=1) · [Watch the walkthrough](media/demo.mp4) · [Back to the project](README.md)
+[Download the Android app](downloads/Wave-2.6.0.apk?raw=1) · [Watch the walkthrough](media/demo.mp4) · [Back to the project](README.md)
 
-**Updating from an earlier Wave build** — Open the APK and choose Update. Versions 1.0 through 2.3 use the same application ID and signing certificate. Keep the existing installation to retain local playlists, listening history, subscriptions and downloads. To bring subscriptions from a separate podcast app, export OPML there and import it in Wave.
+**Updating from an earlier Wave build** — Open the APK and choose Update. Versions 2.5 and 2.6 use the same application ID and signing certificate. Keep the existing installation to retain local playlists, listening history, subscriptions and downloads. To bring subscriptions from a separate podcast app, export OPML there and import it in Wave.
 
 ## First listen
 
@@ -26,13 +26,46 @@ A stereo pair or a Beam with bonded surrounds is a single Sonos room. Wave leave
 
 Starting a song, quick mix, playlist or direct Sonos podcast opens **Sonos** after the speaker accepts playback. Android Back returns you to where you started. Adding to the queue leaves the screen in place.
 
-Tap **Rooms** beside the volume control to add or remove rooms and adjust group or room levels without leaving the player. Use the room name above the artwork to switch destinations. The player shows up to ten songs in the queue, highlighting the current one. Usually you see one previous track and eight following. At either end Wave shifts the preview to fill the space. Shorter queues appear in full. Tap a track to jump, use the previous or next button, or open **View all**. For a long queue, tap the page range to jump to a particular number. You can move and remove tracks. Clearing the queue requires confirmation. Wave rechecks the queue before edits.
+Tap the **room name** above the artwork or the **speaker icon** next to the volume slider to open the mixer. Add or remove rooms, adjust individual levels or use **Choose group** to switch destinations. The slider below the playback buttons controls the selected room or group.
+
+**Save a song while listening.** Hold a library track in either queue, or hold the current album cover. Choose an existing Wave playlist or **New playlist**. A tick shows playlists that already contain the song. You can also open **View all** and choose **Add to playlist** from the song’s menu. Playback, queue order and your place in the list stay unchanged. Only Sonos music library tracks have a file reference Wave can save this way.
+
+The player shows up to ten songs in the queue, highlighting the current one. Usually you see one previous track and eight following. At either end Wave shifts the preview to fill the space. Shorter queues appear in full. Tap a track to jump, use the previous or next button, or open **View all**. For a long queue, tap the page range to jump to a particular number. You can move and remove tracks. Clearing the queue requires confirmation. Wave rechecks the queue before edits.
 
 Tap **Shuffle queue** on the Sonos player to switch shuffle on or off without restarting playback. It affects the entire speaker queue, including any older songs. The list stays in its saved order. Previous and next follow the speaker’s playback order. Wave preserves the speaker’s repeat setting. **Check shuffle** retries if the speaker has yet to report its mode.
 
 When a Wave podcast is playing on Sonos, the episode controls use Wave’s podcast queue. Sonos plays one episode URL at a time. Advance manually to avoid taking the speaker back if the source changes.
 
 **Favourites** and **Radio stations** show saved entries that the system exposes locally. Podcast favourites open the list of episodes with the room selected. Wave first checks your subscriptions, then the feed saved on the speaker. If neither is available it can search Apple Podcasts UK by show name. Multiple matches give you a choice. A shortcut with incomplete information has a **Find episodes** option in its menu. Private catalogues, account checks and service-exclusive shows can still require the original app. **Sound settings** provides per-room bass, treble and loudness. A compatible Beam can also offer **Night mode**, **Speech enhancement** and **Switch to TV**. Availability depends on the model and firmware.
+
+### Sonos waveforms
+
+Tap the wave to jump or drag and release to seek. The white line marks the current position. Wave draws the shape of the audio when it can measure it. Downloaded and locally relayed podcast episodes can work automatically. For other sources, including directly streamed episodes without a local copy, a repeating pattern shows progress. Live streams and TV have no seek bar.
+
+For songs, open **Settings & help → Sonos waveforms** and choose either method below. Playback works without either setup.
+
+* **Music folder** lets you select the root of your Sonos share if it appears in Android’s file picker, or a copy with the same folders and filenames. Wave reads only the playing track and keeps recent measurements in memory. A network provider may transfer the whole song. To revoke access, open **Music folder → Unlink**.
+* **Import file** lets a computer measure your music once. This is useful for large libraries and shares that Android cannot open. Wave checks the imported measurements first, then tries the linked folder if needed.
+
+#### Making a waveform file
+
+1. Save [build_waveforms.py](https://github.com/smartdevuk/Wave/raw/refs/heads/main/tools/build_waveforms.py) on a computer with Python 3.9 or later and FFmpeg available on the command line.
+2. In that folder, run the appropriate command below, replacing the example path with your music share. Use the share root. If your files are under `\\server\media\Music` and you scan only the Music subfolder, add `--prefix Music` so the paths match Sonos.
+3. Copy just `Wave.waveforms` to your phone. In **Settings & help → Sonos waveforms → Import file**, tap **Choose file**. A successful import replaces previous measurements. Reopen **Import file** to remove or replace them.
+
+On Windows, run
+
+```powershell
+py build_waveforms.py "\\server\Music" -o Wave.waveforms
+```
+
+On Linux or macOS, run
+
+```sh
+python3 build_waveforms.py "/mnt/music" -o Wave.waveforms
+```
+
+The first pass reads every supported song and may take hours. Keep the adjacent `.cache` file on the computer and run the same command to resume or pick up changes. Use `--jobs 2` to reduce the load. The import file stores hashed relative paths, durations and loudness measurements. It contains no audio. A 50,000-song file is about 14.6 MB. Keep it private. Matching requires the same folders below the share and a track duration within two seconds.
 
 ## Podcasts
 
@@ -69,11 +102,11 @@ Search uses this index on the phone. While it is incomplete, Wave may also send 
 
 Wave tries the cover supplied by the speaker first. If it is missing or fails to load, Wave checks the local index for the same file, album and other tracks with matching artist and album tags. The library, playlists, rankings and Sonos player all use this fallback. The index from Wave 2.3 upgrades on the phone.
 
-For online matches, tap the sliders at the top right and choose **Online album artwork → Turn on**. This is off by default. When a pick has no artwork reference, first-time users can also tap **Get covers** in the Album picks header.
+**Album picks** has built-in covers for all 100 chart entries. A tile can show its backup thumbnail while the speaker responds. A usable Sonos cover replaces it. Your library determines which albums appear. With three matches you see three albums. With 20 matches you see eight at a time. Shuffle the shelf to change the selection, or tap **Global top 100 → Sources** for the original listings.
 
-Each installation has a reference for all 100 chart entries. Your own library determines which albums appear. For example, if your speakers index three chart matches, you see just those three. If they index 20, you see eight at a time. Tap the shuffle icon beside Album picks to change the selection.
+**Online album artwork** is on by default in 2.6, including upgrades with no saved preference. An explicit off setting is preserved. To use only local and built-in images, open **Settings & help → Online album artwork → Turn off**. The chart covers still work.
 
-For a visible album with missing artwork, Wave first checks the chart on the phone. A match uses an image ID to request a small thumbnail from Deezer or Spotify. That request identifies the cover to the provider. It contains no library path, speaker address, album search or listening history. Tap **Global top 100 → Sources** to open the original album listings for the current selection. Internet access is needed on the first download.
+When online artwork is on, Wave only searches for missing covers on screen. If a build lacks a packaged chart thumbnail, Wave can request it from Deezer or Spotify by image ID. This identifies the cover to the provider. No library path, speaker address or listening history is included.
 
 For other albums and unavailable thumbnails, Wave sends artist and album names to [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API/Search) and requests matching covers by release group ID from the [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API). Wave uses matching artist and title credits and leaves a graphic in place when it cannot find a match. A cover may differ from your particular pressing. Your files and tags are never edited.
 
@@ -132,9 +165,10 @@ The app uses Wi-Fi or Ethernet with a private IPv4 address. Discovery sends SSDP
 
 ## Building
 
-For the tested command-line route, have JDK 21, Android SDK Platform 35, Build Tools 35.0.0 and zip on a Linux machine. Set ANDROID_HOME to the SDK directory, or provide ANDROID_JAR and BUILD_TOOLS directly. The command-line build uses the included encoder and no network dependencies.
+For the tested command-line route, have JDK 21, Android SDK Platform 35, Build Tools 35.0.0 and zip on a Linux machine. Set ANDROID_HOME to the SDK directory, or provide ANDROID_JAR and BUILD_TOOLS directly. The command-line build uses the included encoder. Before building with either route, use Python 3 to restore the 100 thumbnails. The helper checks SHA-256 hashes and uses the APK in downloads first. It needs curl and internet access only when a verified image is missing from that APK and the asset folder.
 
 ```sh
+python3 tools/fetch_covers.py
 ./build-local.sh
 ```
 
@@ -146,10 +180,12 @@ The project also includes Android Studio Gradle files for AGP 8.7.3 and Gradle 8
 
 ```sh
 ./tests/test-all.sh
+python3 tools/fetch_covers.py --check
+python3 tests/test_waveforms.py
 gradle :app:testDebugUnitTest
 ```
 
-The first command needs JDK 17 or 21, Python 3 and FFmpeg. It exercises loopback Sonos SOAP, discovery-response filtering, malformed XML, group changes, streaming HTTP, listener isolation, reconnects and MP3 decoding. The Android 15 Robolectric tests use simulated services, Wi-Fi and HTTP responses. They cover membership, named volume feedback, phone mute recovery, Wi-Fi recovery, stream retries, TV takeover, queue editing, EQ, timers, spectrum, podcast storage, nine-hop redirect handling, rejected direct playback, relay handoff, progress, thumbnail loading, local artwork recovery, all 100 thumbnail references, two independent sample libraries, optional online matching and caching, ranked playback, queue shuffle, favourites, playback navigation, live search, ten-track queue previews and full queue paging, in-player grouping, a synthetic 50,000-song index, interruption and resume, chart caching, album selection, library browsing, playlist storage and editing, listening history, archive and date filters, and local chart matching. The loopback suite includes seasonal mix selection and batch queuing with simulated speaker responses. A separate socket test exercises the actual file relay including byte ranges, reconnects, concurrent requests and access controls. Each class runs separately because some tests install a process-wide URL handler factory.
+The first command needs JDK 17 or 21, Python 3 and FFmpeg. It exercises loopback Sonos SOAP, discovery-response filtering, malformed XML, group changes, streaming HTTP, listener isolation, reconnects and MP3 decoding. The Android 15 Robolectric tests use simulated services, Wi-Fi and HTTP responses. They cover membership, named volume feedback, phone mute recovery, Wi-Fi recovery, stream retries, TV takeover, queue editing, EQ, timers, spectrum, podcast storage, nine-hop redirect handling, rejected direct playback, relay handoff, progress, thumbnail loading, local artwork recovery, all 100 thumbnail references, shelf rendering offline, queue-to-playlist shortcuts, waveform import, seek gestures and cancellation, two independent sample libraries, optional online matching and caching, ranked playback, queue shuffle, favourites, playback navigation, live search, ten-track queue previews and full queue paging, in-player grouping, a synthetic 50,000-song index, interruption and resume, chart caching, album selection, library browsing, playlist storage and editing, listening history, archive and date filters, and local chart matching. The loopback suite includes seasonal mix selection and batch queuing with simulated speaker responses. A separate socket test exercises the actual file relay including byte ranges, reconnects, concurrent requests and access controls. Each class runs separately because some tests install a process-wide URL handler factory.
 
 The APK was built using build-local.sh and checked with apksigner and zipalign. The UI was rendered under Android 15 Robolectric with simulated rooms. The Android integration tests ran in a standalone Robolectric harness. The Gradle route is provided for development and was not used to build this release. Real Android capture, firmware compatibility, sound, latency and long-session reliability still require a phone and Sonos hardware.
 

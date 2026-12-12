@@ -54,7 +54,7 @@ final class MusicScreen {
     private int checkedAlbums=-1, albumClock;
     private boolean albumsReady, shelfReading, shelfRequested;
     private LinearLayout albumShelf;
-    private TextView albumCount,artLink;
+    private TextView albumCount;
     private PopularAlbums catalogue;
     private final Runnable readShelf=this::readShelf;
     boolean visible, loading, closed, changing;
@@ -401,19 +401,9 @@ final class MusicScreen {
         now.addView(line("Now playing",14,PURPLE)); a.button(now,"Now playing",v->a.showSonos());
         a.add(bar,now,WRAP_CONTENT,42); root.addView(bar); a.gap(root,13);
     }
-    void updateArtLink(){
-        if(artLink==null)return;
-        boolean missing=picks!=null && picks.stream().anyMatch(item->item.art.isEmpty());
-        boolean offer=missing && !a.house.prefs.contains(Artwork.ONLINE);
-        artLink.setText(offer?"Get covers":"Global top 100");
-        a.button(artLink,offer?"Get album covers":"About album picks",v->{
-            if(offer)a.albumArtwork();
-            else aboutPicks();
-        });
-    }
     private void aboutPicks(){
         AlertDialog.Builder info=new AlertDialog.Builder(a).setTitle("Album picks")
-                .setMessage("Wave shuffles up to eight albums from your Sonos library that match Kworb’s worldwide Spotify top 100 from 12 December 2026. Alternate editions count once.\n\nYour own covers appear first. Online album artwork can fill gaps with matching thumbnails.")
+                .setMessage("Wave shuffles up to eight albums from your Sonos library that match Kworb’s worldwide Spotify top 100 from 12 December 2026. Alternate editions count once.\n\nWave uses your Sonos artwork when available. Built-in thumbnails from Deezer and Spotify fill gaps even when online artwork is off.")
                 .setPositiveButton("Done",null)
                 .setNeutralButton("Artwork",(d,i)->a.albumArtwork());
         if(catalogue!=null && picks!=null && !picks.isEmpty())
@@ -440,8 +430,8 @@ final class MusicScreen {
         albumShelf.removeAllViews();
         LinearLayout heading=a.row();
         a.flex(heading,a.title("Album picks",20),WRAP_CONTENT);
-        artLink=a.label("",12,PASTEL);
-        updateArtLink();
+        TextView artLink=a.label("Global top 100",12,PASTEL);
+        a.button(artLink,"About album picks",v->aboutPicks());
         a.add(heading,artLink,WRAP_CONTENT,44);
         if (picks!=null && picks.size()>1) button(heading,"shuffle","Show other albums",this::shuffle);
         albumShelf.addView(heading);
@@ -728,7 +718,10 @@ final class MusicScreen {
             if (!item.art.isEmpty() || "album".equals(item.kind) || "track".equals(item.kind)) {
                 ImageView actual=new ImageView(a); actual.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 addView(actual,MATCH_PARENT,MATCH_PARENT);
-                Artwork.music(actual,item,0);
+                PopularAlbums.Cover fallback=catalogue==null || !"album".equals(item.kind)?null:
+                        catalogue.cover(item.title,item.artist);
+                if(fallback!=null)Artwork.pick(actual,item,fallback);
+                else Artwork.music(actual,item,0);
             }
         }
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH) {

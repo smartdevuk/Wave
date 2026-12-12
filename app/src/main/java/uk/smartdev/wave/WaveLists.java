@@ -41,6 +41,8 @@ final class WaveLists extends SQLiteOpenHelper {
     }
 
     private LinkedHashMap<String,Listing> library;
+    private volatile long version;
+    long version(){return version;}
     WaveLists(Context context) {super(context,"wave-lists.db",null,1);}
     @Override public void onConfigure(SQLiteDatabase db) {
         db.setForeignKeyConstraintsEnabled(true);
@@ -101,6 +103,23 @@ final class WaveLists extends SQLiteOpenHelper {
         load();
         return library.get(id);
     }
+
+    /** Resolve the song that was pressed, even if its queue position has since changed.
+     * No library scan or further request to the speaker is needed. Worker thread only. */
+    static Entry fromQueue(Sonos.Item item,LibraryIndex index) {
+        String uri=item.uri;
+        if(!MusicHistory.library(uri))return null;
+        Entry cached=index==null?null:index.trackFor(uri);
+        String title=Sonos.first(cached==null?"":cached.title,item.title,"Untitled");
+        String artist=Sonos.first(cached==null?"":cached.artist,item.artist);
+        String album=Sonos.first(cached==null?"":cached.album,item.album);
+        String art=Sonos.first(cached==null?"":cached.art,item.art);
+        int duration=cached==null || cached.duration<=0?item.duration:cached.duration;
+        // Queue IDs and provider metadata are transient. Use only a stable file path.
+        String id="S:"+uri.substring(12);
+        return new Entry(id,title,artist,album,art,uri,"track",false,duration,cached==null?0:cached.track,
+                MusicHistory.metadata(id,title,artist,album,uri),cached==null?"":cached.genre,cached==null?0:cached.year);
+    }
     synchronized Listing create(String input) {
         load();
         String id=UUID.randomUUID().toString();
@@ -109,7 +128,7 @@ final class WaveLists extends SQLiteOpenHelper {
         v.put("id",id); v.put("name",name); v.put("name_key",key(name));
         getWritableDatabase().insertOrThrow("playlists",null,v);
         Listing item=new Listing(id,name,Collections.emptyList());
-        library.put(id,item);
+        library.put(id,item);version++;
         return item;
     }
     synchronized boolean rename(String id,String input) {
@@ -152,7 +171,7 @@ final class WaveLists extends SQLiteOpenHelper {
             }
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
-        library.put(id,new Listing(id,current.name,tracks));
+        library.put(id,new Listing(id,current.name,tracks));version++;
         return count;
     }
 
