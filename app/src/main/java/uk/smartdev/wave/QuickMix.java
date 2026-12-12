@@ -9,7 +9,7 @@ import uk.smartdev.wave.MusicCatalog.Entry;
 import uk.smartdev.wave.MusicCatalog.Page;
 import static uk.smartdev.wave.MusicCatalog.*;
 
-/** Read-only, bounded sampling of a Sonos library. Call on a worker thread. */
+/** Read-only, bounded sampling of the selected library. Call on a worker thread. */
 final class QuickMix {
     private static final int PAGE=64, MAX_CALLS=26;
     private static final List<String> GENRE_NAMES=Arrays.asList("Indie","Rock","Pop","Classical","UK indie");
@@ -42,18 +42,25 @@ final class QuickMix {
         return names;
     }
 
+    interface Search {
+        Page search(String ip,String id,String term,int offset,int limit) throws IOException;
+    }
     static List<Entry> build(Sonos.Room room,String mix,int count) throws IOException {
+        return build(room,mix,count,MusicCatalog::search);
+    }
+    static List<Entry> build(Sonos.Room room,String mix,int count,Search search) throws IOException {
         if(room==null || !room.id.equals(room.coordinator)) throw new IOException("Choose a room or group first.");
         if(count<=0 || count>100) throw new IOException("Choose between 1 and 100 songs.");
         if(!GENRE_NAMES.contains(mix) && !"All songs".equals(mix) && !"Christmas".equals(mix) && !"Summer".equals(mix))
             throw new IOException("Unknown mix.");
-        QuickMix q=new QuickMix(room.ip,mix,count);
+        QuickMix q=new QuickMix(room.ip,mix,count,search);
         q.load();
         checkCancelled();
         return q.sequence();
     }
 
     private final String ip, mix;
+    private final Search source;
     private final int count;
     private final Random random=new Random();
     private final long started=System.nanoTime();
@@ -61,8 +68,8 @@ final class QuickMix {
     private final Set<String> songs=new HashSet<>(), visited=new HashSet<>();
     private int calls;
 
-    private QuickMix(String ip,String mix,int count) {
-        this.ip=ip; this.mix=mix; this.count=count;
+    private QuickMix(String ip,String mix,int count,Search search) {
+        this.ip=ip; this.mix=mix; this.count=count; this.source=search;
     }
 
     private static String words(String raw) {
@@ -121,7 +128,7 @@ final class QuickMix {
     private Page page(String id,String search,int start,int size) throws IOException {
         calls++;
         try {
-            return MusicCatalog.search(ip,id,search,start,size);
+            return source.search(ip,id,search,start,size);
         } catch(Sonos.ActionError rejected) {
             // Some older libraries still allow normal Browse when a text filter fails.
             if(!search.isEmpty())return new Page(Collections.emptyList(),0);

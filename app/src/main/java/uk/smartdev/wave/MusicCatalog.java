@@ -210,7 +210,7 @@ final class MusicCatalog {
     }
 
     private static void add(Room room,Entry entry,int startAt) throws IOException {
-        if (entry==null || !entry.playable) throw new IOException("Open this item to choose a track.");
+        if (entry==null || !entry.playable || entry.uri.startsWith("plex:")) throw new IOException("Open this item to choose a track.");
         if (room==null || !room.id.equals(room.coordinator))
             throw new IOException("Select a Sonos group before playing music.");
         checkInterrupted();

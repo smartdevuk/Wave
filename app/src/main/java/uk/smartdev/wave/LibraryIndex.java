@@ -20,34 +20,42 @@ import uk.smartdev.wave.MusicCatalog.Page;
 import uk.smartdev.wave.Sonos.Room;
 
 /**
- * A resumable mirror of the speaker's music index. One writer, separate from
- * transport controls, and concurrent local readers. All queries here are
- * local. The UI may also ask Sonos for missing categories while this fills.
+ * A resumable mirror of the selected music library. The scanner writes pages
+ * independently of transport controls. Searches use only the local database.
+ * Each Plex source has its own file, separate from the Sonos index and from
+ * the currently selected room.
  */
 final class LibraryIndex {
-    private static final int TRACK=0,ALBUM=1,ARTIST=2,STRIDE=100001,PAGE=100;
+    private static final int TRACK=0,ALBUM=1,ARTIST=2;
+    private static final String SONOS_DB="wave-library-index.db";
+    private final int stride,pageSize;
+    private final String plexKey;
     private static final String[] IDS={MusicCatalog.TRACKS,MusicCatalog.ALBUMS,MusicCatalog.ARTISTS};
     private static final long DAY=86400000L;
     private static final Pattern MARKS=Pattern.compile("\\p{M}+");
     private static final Pattern SEPARATORS=Pattern.compile("[^\\p{L}\\p{N}]+");
 
     static final class State {
-        final int scanned,total,albums,artists;
+        final int scanned,total,albums,artists,unmapped;
         final boolean busy,complete,albumsComplete,artistsComplete,tracksComplete;
         final String error;
         final long version;
         private final long[] epoch;
         private final String ip;
         private State(Part[] parts,String ip,boolean busy,String error,long version) {
+            unmapped=parts[TRACK].unmapped;
             scanned=parts[TRACK].done;total=Math.max(0,parts[TRACK].total);
             albums=parts[ALBUM].done;artists=parts[ARTIST].done;
             tracksComplete=parts[TRACK].ready();albumsComplete=parts[ALBUM].ready();
             artistsComplete=parts[ARTIST].ready();
-            complete=tracksComplete && albumsComplete && artistsComplete;
+            boolean noneMapped=tracksComplete && scanned>0 && unmapped==scanned;
+            complete=tracksComplete && albumsComplete && artistsComplete && !noneMapped;
+            if(noneMapped && error.isEmpty())error="No Plex tracks matched your Sonos share. Check the music folders in Settings.";
             epoch=new long[]{parts[TRACK].epoch,parts[ALBUM].epoch,parts[ARTIST].epoch};
             this.ip=ip;this.busy=busy;this.error=error;this.version=version;
         }
         private State(State prior,long version){
+            unmapped=prior.unmapped;
             scanned=prior.scanned;total=prior.total;albums=prior.albums;artists=prior.artists;
             albumsComplete=prior.albumsComplete;artistsComplete=prior.artistsComplete;
             tracksComplete=prior.tracksComplete;complete=prior.complete;
@@ -56,7 +64,7 @@ final class LibraryIndex {
         private int count(int kind){return kind==TRACK?scanned:kind==ALBUM?albums:artists;}
     }
     private static final class Part {
-        int total=-1,done;
+        int total=-1,done,unmapped;
         long head,epoch,stamp;
         String update="",room="";
         boolean ready(){return total>=0 && done==total;}
@@ -80,16 +88,48 @@ final class LibraryIndex {
     interface Reader {Page browse(String ip,String id,int offset,int limit)throws IOException;}
     private final Reader source;
     LibraryIndex(Context c,Runnable changed) {this(c,changed,MusicCatalog::browse);}
-    LibraryIndex(Context c,Runnable changed,Reader source) {
+    LibraryIndex(Context c,Runnable changed,Reader source) {this(c,changed,source,null);}
+    LibraryIndex(Context c,Runnable changed,Reader source,String plexKey) {
         this.source=source;
         this.changed=changed;
-        app=c.getApplicationContext();store=new Store(app);
+        this.plexKey=plexKey;
+        // Sonos keeps its original ID ranges so existing caches remain usable.
+        stride=plexKey==null?100001:1000001;
+        pageSize=plexKey==null?100:300;
+        app=c.getApplicationContext();
+        store=new Store(app,plexKey==null?SONOS_DB:plexFile(plexKey));
+        if(plexKey!=null)retainPlex(plexKey);
+    }
+
+    private static String plexFile(String key){
+        if(key==null || !key.matches("[0-9a-f]{32}"))throw new IllegalArgumentException("Invalid Plex index key.");
+        return "wave-plex-"+key+".db";
+    }
+    // Activity recreation and switching libraries can overlap an asynchronous
+    // close. Never unlink a database under an active scanner or a WAL reader.
+    private static final Map<String,Integer> users=new HashMap<>();
+    private static final Set<String> forgotten=new HashSet<>();
+    private static synchronized void retainPlex(String key){
+        users.put(key,users.getOrDefault(key,0)+1);
+    }
+    private static synchronized void releasePlex(Context c,String key){
+        int left=users.get(key)-1;
+        if(left>0)users.put(key,left);
+        else {
+            users.remove(key);
+            if(forgotten.remove(key))c.deleteDatabase(plexFile(key));
+        }
+    }
+    static synchronized void forgetPlex(Context c,String key){
+        String file=plexFile(key);
+        if(users.containsKey(key))forgotten.add(key);
+        else c.deleteDatabase(file);
     }
     State state(){return state;}
 
     synchronized void start(Room room,boolean force) {
         if(closed)return;
-        String key=room==null || !Sonos.privateIp(room.ip)?"":room.id+"|"+room.ip;
+        String key=room==null || !Sonos.privateIp(room.ip)?"":plexKey==null?room.id+"|"+room.ip:plexKey;
         long now=SystemClock.elapsedRealtime();
         if(!force && key.equals(current) && (key.isEmpty() || state.busy ||
                 now-lastCheck<(state.complete?60000:10000)))return;
@@ -105,7 +145,10 @@ final class LibraryIndex {
         closed=true;++token;
         if(active!=null)active.cancel(true);
         main.removeCallbacksAndMessages(null);
-        worker.execute(()->{database=null;store.close();});
+        worker.execute(()->{
+            database=null;
+            try{store.close();}finally{if(plexKey!=null)releasePlex(app,plexKey);}
+        });
         worker.shutdown();
     }
     private boolean active(long ticket){return !closed && token==ticket && !Thread.currentThread().isInterrupted();}
@@ -133,10 +176,11 @@ final class LibraryIndex {
         try {
             SQLiteDatabase db=store.getWritableDatabase();
             database=db;
-            File old=ChartMatch.legacyFile(app);
+            File old=plexKey==null?ChartMatch.legacyFile(app):null;
+            String owner=plexKey==null?room.id:plexKey;
             for(int k=0;k<3;k++) {
                 parts[k]=load(db,k);
-                if(room.id.equals(parts[k].room))visible[k]=parts[k];
+                if(owner.equals(parts[k].room))visible[k]=parts[k];
             }
             publish(ticket,visible,room.ip,true,"");
             // Interleave all three directories so typed tracks, artist folders
@@ -150,13 +194,13 @@ final class LibraryIndex {
                     if(!active(ticket))return;
                     int start=first?0:p.done;
                     try {
-                        Page page=k==TRACK && legacy!=null?legacy.page(start,PAGE):null;
-                        if(page==null)page=source.browse(room.ip,IDS[k],start,PAGE);
+                        Page page=k==TRACK && legacy!=null?legacy.page(start,pageSize):null;
+                        if(page==null)page=source.browse(room.ip,IDS[k],start,pageSize);
                         if(!active(ticket))return;
-                        if(page.total>=STRIDE)throw new IOException("Too many entries.");
+                        if(page.total>=stride)throw new IOException("Too many entries.");
                         if(start!=0 && (page.total!=p.total || !page.updateId.equals(p.update))) {
                             if(p.restarts++>0)throw new IOException("Library changed.");
-                            page=source.browse(room.ip,IDS[k],0,PAGE);
+                            page=source.browse(room.ip,IDS[k],0,pageSize);
                             start=0;
                             if(!active(ticket))return;
                         }
@@ -167,8 +211,8 @@ final class LibraryIndex {
                                     page.updateId.equals(p.update) && p.done>=page.items.size() &&
                                     (!p.update.isEmpty() || stamp>=p.stamp && stamp-p.stamp<DAY);
                             if(valid){
-                                if(!room.id.equals(p.room)) {
-                                    p.room=room.id;
+                                if(!owner.equals(p.room)) {
+                                    p.room=owner;
                                     db.execSQL("UPDATE parts SET room=? WHERE k=?",new Object[]{p.room,k});
                                 }
                                 visible[k]=p;
@@ -178,10 +222,10 @@ final class LibraryIndex {
                             }
                             Part next=new Part();
                             next.total=page.total;next.head=head;next.stamp=stamp;next.epoch=p.epoch+1;
-                            next.update=page.updateId;next.room=room.id;next.restarts=p.restarts;
+                            next.update=page.updateId;next.room=owner;next.restarts=p.restarts;
                             parts[k]=p=next;
                         }
-                        if(page.total>=STRIDE || page.items.isEmpty() && p.done<p.total)
+                        if(page.total>=stride || page.items.isEmpty() && p.done<p.total)
                             throw new IOException("Incomplete library page.");
                         savePage(db,k,p,page,room.ip);
                         visible[k]=p;
@@ -189,17 +233,19 @@ final class LibraryIndex {
                         publish(ticket,visible,room.ip,true,error);
                     } catch(InterruptedIOException interrupted){
                         if(!active(ticket))return;
-                        p.failed=true;error="The speaker took too long. Refresh to resume.";
+                        p.failed=true;error=plexKey==null?"The speaker took too long. Refresh to resume.":
+                                "Plex took too long. Refresh to resume.";
                     } catch(IOException offline){
-                        p.failed=true;error="Couldn’t finish reading the music library. Refresh to resume.";
+                        p.failed=true;error=plexKey==null?"Couldn’t finish reading the music library. Refresh to resume.":
+                                "Couldn’t finish reading Plex. Check your server and music source, then refresh.";
                     }
                 }
                 if(!more)break;
-                if(first && !force && trackHead!=null && !parts[TRACK].ready() && active(ticket))
+                if(old!=null && first && !force && trackHead!=null && !parts[TRACK].ready() && active(ticket))
                     legacy=ChartMatch.Legacy.open(old,room,trackHead);
                 first=false;
             }
-            if(active(ticket) && visible[TRACK].ready() && old.exists())old.delete();
+            if(old!=null && active(ticket) && visible[TRACK].ready() && old.exists())old.delete();
         } catch(RuntimeException unavailable) {
             error="Couldn’t update the music index. Check free space on this phone.";
         } finally {
@@ -216,12 +262,19 @@ final class LibraryIndex {
         }
         return out.getValue();
     }
-    private static Part load(SQLiteDatabase db,int k){
+    private Part load(SQLiteDatabase db,int k){
         Part p=new Part();
         try(Cursor c=db.rawQuery("SELECT total,done,revision,head,stamp,room,epoch FROM parts WHERE k="+k,null)) {
             if(c.moveToFirst()){
                 p.total=c.getInt(0);p.done=c.getInt(1);p.update=c.getString(2);p.head=c.getLong(3);
                 p.stamp=c.getLong(4);p.room=c.getString(5);p.epoch=c.getLong(6);
+            }
+        }
+        if(plexKey!=null && k==TRACK && p.done>0){
+            // Resume offsets count all server rows. Unmapped rows have no
+            // entry in the compact search table and cannot become queue items.
+            try(Cursor c=db.rawQuery("SELECT COUNT(*) FROM names WHERE n<"+p.done,null)){
+                if(c.moveToFirst())p.unmapped=p.done-c.getInt(0);
             }
         }
         return p;
@@ -234,20 +287,20 @@ final class LibraryIndex {
     }
     // A page and its resume offset are one transaction. No network call
     // holds a database lock. Only the small names table is scanned as you type.
-    private static void savePage(SQLiteDatabase db,int k,Part p,Page page,String ip) {
-        int base=k*STRIDE;
+    private void savePage(SQLiteDatabase db,int k,Part p,Page page,String ip) {
+        int base=k*stride,skipped=0;
         db.beginTransactionNonExclusive();
         try(SQLiteStatement name=db.compileStatement("INSERT INTO names VALUES(?,?,?,?,?,?,?)");
             SQLiteStatement payload=db.compileStatement("INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
             if(p.done==0){
-                String where="n BETWEEN "+base+" AND "+(base+STRIDE-1);
+                String where="n BETWEEN "+base+" AND "+(base+stride-1);
                 db.delete("names",where,null);db.delete("items",where,null);
             }
             int index=base+p.done;
             for(Entry e:page.items) {
                 if(Thread.currentThread().isInterrupted())throw new CancellationException();
                 int n=index++;
-                if(k==TRACK?e.folder || !e.playable:!e.folder)continue;
+                if(k==TRACK?e.folder || !e.playable:!e.folder){skipped++;continue;}
                 String t=fold(e.title),a=k==ARTIST?"":fold(e.artist);
                 String terms=t+" "+a+(k==TRACK?" "+fold(e.album):"");
                 name.bindLong(1,n);name.bindLong(2,p.epoch);
@@ -267,9 +320,10 @@ final class LibraryIndex {
             db.setTransactionSuccessful();
         } finally {db.endTransaction();}
         p.done+=page.items.size();
+        if(plexKey!=null && k==TRACK)p.unmapped+=skipped;
     }
     private static final class Store extends SQLiteOpenHelper {
-        Store(Context c){super(c,"wave-library-index.db",null,2);setWriteAheadLoggingEnabled(true);}
+        Store(Context c,String file){super(c,file,null,2);setWriteAheadLoggingEnabled(true);}
         @Override public void onCreate(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE parts(k INTEGER PRIMARY KEY,total INTEGER,done INTEGER,revision TEXT,head INTEGER,stamp INTEGER,room TEXT,epoch INTEGER)");
             db.execSQL("CREATE TABLE names(n INTEGER PRIMARY KEY,epoch INTEGER,t TEXT,terms TEXT,chart TEXT,title TEXT,credit TEXT)");
@@ -290,13 +344,38 @@ final class LibraryIndex {
         }
     }
 
+    /** Worker only. Sample several parts of the last Sonos scan so a second
+     * share is not hidden by many tracks from an artist at the start. Never
+     * infer a Sonos path from Plex's own generated URIs. */
+    List<String> exampleUris(){
+        if(cancelled() || !app.getDatabasePath(SONOS_DB).isFile())return Collections.emptyList();
+        List<String> samples=new ArrayList<>();
+        try(SQLiteDatabase db=SQLiteDatabase.openDatabase(app.getDatabasePath(SONOS_DB).getPath(),
+                null,SQLiteDatabase.OPEN_READONLY)){
+            int done;
+            try(Cursor c=db.rawQuery("SELECT done FROM parts WHERE k=0",null)){
+                if(!c.moveToFirst())return samples;
+                done=c.getInt(0);
+            }
+            int count=Math.min(20,done);
+            for(int i=0;i<count && !cancelled();i++){
+                try(Cursor c=db.rawQuery("SELECT uri FROM items WHERE n>=? AND n<? AND kind='track' "+
+                        "AND uri LIKE 'x-file-cifs://%' ORDER BY n LIMIT 1",new String[]{
+                        Integer.toString(i*done/count),Integer.toString((i+1)*done/count)})){
+                    if(c.moveToFirst())samples.add(c.getString(0));
+                }
+            }
+        }catch(SQLiteException|IllegalStateException unavailable){ /* Users can still enter a share manually. */ }
+        return samples;
+    }
+
     private boolean cancelled(){return closed || Thread.currentThread().isInterrupted();}
     private static final class Result {
         final int n,score;
         Result(int n,int score){this.n=n;this.score=score;}
     }
-    private static String range(State s,int k) {
-        int base=STRIDE*k;
+    private String range(State s,int k) {
+        int base=stride*k;
         return "n BETWEEN "+base+" AND "+(base+s.count(k)-1)+" AND epoch="+s.epoch[k];
     }
     /** Worker thread. Match accent-insensitive words, even across columns,
@@ -392,7 +471,7 @@ final class LibraryIndex {
             return sameLibrary(s)?new ArrayList<>(found):Collections.emptyList();
         } catch(SQLiteException|IllegalStateException unavailable){return Collections.emptyList();}
     }
-    private static void coverRows(SQLiteDatabase db,State s,int k,String artist,String album,
+    private void coverRows(SQLiteDatabase db,State s,int k,String artist,String album,
                                   Set<String> out){
         String kind=k==ALBUM?"album":"track",field=k==ALBUM?"title":"album";
         String sql="SELECT DISTINCT art,source FROM items WHERE kind='"+kind+"' AND art<>'' "+
@@ -477,7 +556,7 @@ final class LibraryIndex {
             Map<Integer,Entry> items=new HashMap<>();
             try(Cursor c=db.rawQuery("SELECT * FROM items WHERE n IN ("+numbers+")",null)) {
                 while(c.moveToNext()){
-                    int n=c.getInt(0),kind=n/STRIDE;
+                    int n=c.getInt(0),kind=n/stride;
                     if(c.getLong(1)!=s.epoch[kind])continue;
                     String art=artwork(s.ip,c.getString(14),c.getString(6));
                     items.put(n,new Entry(c.getString(2),c.getString(3),c.getString(4),

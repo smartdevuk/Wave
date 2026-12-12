@@ -218,7 +218,7 @@ final class Artwork {
             if (retry!=null && retry>SystemClock.elapsedRealtime()) { finish(v,null); return; }
             job=jobs.get(url);
             if (job==null) {
-                job=new Job(url);
+                job=new Job(url,v.getContext() instanceof MainActivity?((MainActivity)v.getContext()).activePlex():null);
                 jobs.put(url,job);
                 waiting.add(job);
             }
@@ -348,7 +348,8 @@ final class Artwork {
         final String url;
         final List<Request> requests=new ArrayList<>();
         volatile int size=128;
-        Job(String url) { this.url=url; }
+        final PlexConfig config;
+        Job(String url,PlexConfig config) { this.url=url; this.config=config; }
         @Override public void run() {
             Bitmap b=null;
             try { b=read(this); }
@@ -383,6 +384,13 @@ final class Artwork {
     }
 
     private static Bitmap read(Job job) throws IOException {
+        if(job.url.startsWith(PlexConfig.ART)){
+            if(job.config==null)return null;
+            byte[] data=job.config.image(job.url);
+            Bytes bytes=new Bytes(data.length);
+            bytes.write(data);
+            return bytes.decode(job.size);
+        }
         URL url=new URL(job.url);
         for (int redirects=0;redirects<5;redirects++) {
             String host=url.getHost();
@@ -399,7 +407,7 @@ final class Artwork {
             HttpURLConnection h=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);
             h.setConnectTimeout(4500); h.setReadTimeout(6500);
             h.setInstanceFollowRedirects(false); h.setUseCaches(false);
-            h.setRequestProperty("User-Agent","Wave/2.6 (Android podcast and Sonos player)");
+            h.setRequestProperty("User-Agent","Wave/2.7 (Android podcast and Sonos player)");
             h.setRequestProperty("Accept","image/*");
             try {
                 int response=h.getResponseCode();

@@ -100,7 +100,7 @@ final class MusicHub {
         if(room==null || closed)return;
         work.execute(()->{
             try{
-                MusicCatalog.Page page=MusicCatalog.browse(room.ip,MusicCatalog.SAVED,0,4);
+                MusicCatalog.Page page=screen.browse(room.ip,screen.usingPlex()?MusicCatalog.PLAYLISTS:MusicCatalog.SAVED,0,4);
                 List<Entry> items=new ArrayList<>();
                 for(Entry e:page.items) if(e.folder && "playlist".equals(e.kind))items.add(e);
                 ui.post(()->{
@@ -207,13 +207,14 @@ final class MusicHub {
         for(Entry e:saved) {
             if(!expanded && count>=2)break;
             if(count++>0)a.divider(card);
-            playlist(card,e.title,"Sonos playlist",screen.coverFor(e),()->screen.enter(e),
+            playlist(card,e.title,screen.sourceName()+" playlist",screen.coverFor(e),()->screen.enter(e),
                     ()->playFolder(e,false),()->playFolder(e,true),()->add(e));
         }
         if(savedTotal>saved.size() && (expanded || all.size()+saved.size()<=2)){
             a.divider(card);
-            TextView jump=a.label("All Sonos playlists",14,PURPLE);jump.setGravity(Gravity.CENTER);
-            a.button(jump,"All Sonos playlists",v->screen.category(6)); a.add(card,jump,MATCH_PARENT,46);
+            String allLabel="All "+screen.sourceName()+" playlists";
+            TextView jump=a.label(allLabel,14,PURPLE);jump.setGravity(Gravity.CENTER);
+            a.button(jump,allLabel,v->screen.category(screen.usingPlex()?4:6)); a.add(card,jump,MATCH_PARENT,46);
         }
     }
     private void playlist(LinearLayout card,String title,String summary,View art,Runnable open,Runnable play,Runnable shuffle,Runnable hold){
@@ -264,7 +265,7 @@ final class MusicHub {
         if(!canSave(entry))return;
         chooseList(entry.folder?"":entry.uri,id->{
             if(!entry.folder){save(id,Collections.singletonList(entry));return;}
-            prepare("Reading "+entry.title,room->MusicBatch.expand(room,entry),tracks->save(id,tracks));
+            prepare("Reading "+entry.title,room->MusicBatch.expand(room,entry,screen::browse),tracks->save(id,tracks));
         });
     }
     void saveAs(List<Entry> items){chooseList("",id->save(id,items));}
@@ -288,16 +289,20 @@ final class MusicHub {
         return true;
     }
     private void mix(String name,boolean preview){
-        prepare("Mixing "+name,room->QuickMix.build(room,name,24),tracks->{
+        prepare("Mixing "+name,room->QuickMix.build(room,name,24,screen::searchLibrary),tracks->{
             if(preview)ranks.preview(name,tracks);
             else playTracks(tracks,0,false);
         });
     }
+    void plexFolder(Entry entry,boolean append,int start){
+        prepare("Reading "+entry.title,room->MusicBatch.expand(room,entry,screen::browse),
+                tracks->queueTracks(tracks,start,false,append));
+    }
     void playFolder(Entry entry,boolean shuffle){
-        prepare("Reading "+entry.title,room->MusicBatch.expand(room,entry),ts->playTracks(ts,0,shuffle));
+        prepare("Reading "+entry.title,room->MusicBatch.expand(room,entry,screen::browse),ts->playTracks(ts,0,shuffle));
     }
     void playFrom(Entry playlist,Entry song,int position){
-        prepare("Reading "+playlist.title,room->MusicBatch.expand(room,playlist),tracks->{
+        prepare("Reading "+playlist.title,room->MusicBatch.expand(room,playlist,screen::browse),tracks->{
             if(position<0 || position>=tracks.size() || !tracks.get(position).uri.equals(song.uri)){
                 screen.tell("The playlist changed. Open it again to choose a track.");
             }else playTracks(tracks,position,false);
@@ -325,21 +330,25 @@ final class MusicHub {
                 if(!job.active())return;
                 job.finish();
                 if(!screen.visible || !job.origin.equals(screen.key()))return;
-                if(result==null)screen.tell("Couldn’t read tracks from this room. Check your music library.");
-                else if(result.isEmpty())screen.tell("No matching tracks in your Sonos library.");
+                if(result==null)screen.tell(screen.usingPlex()?"Check the Plex connection and Sonos folder mappings.":
+                        "Couldn’t read tracks from this room. Check your music library.");
+                else if(result.isEmpty())screen.tell("No matching tracks in your library.");
                 else done.accept(result);
             });
         });
     }
     void playTracks(List<Entry> songs,int start,boolean shuffle){
+        queueTracks(songs,start,shuffle,false);
+    }
+    private void queueTracks(List<Entry> songs,int start,boolean shuffle,boolean append){
         if(!ready() || songs.isEmpty() || start<0 || start>=songs.size())return;
         Room room=screen.leader();
-        Job job=begin(shuffle?"Shuffling tracks":"Playing on "+room.name);
-        a.changingSource();
+        Job job=begin(append?"Adding to queue":shuffle?"Shuffling tracks":"Playing on "+room.name);
+        if(!append)a.changingSource();
         job.task=a.house.control.submit(()->{
             String problem="";
             try{
-                MusicBatch.play(room,songs,start,shuffle,new MusicBatch.Progress(){
+                MusicBatch.Progress progress=new MusicBatch.Progress(){
                     public boolean update(int n,int total){
                         if(job.active())ui.post(()->{
                             if(job.active() && job.dialog!=null)job.dialog.setMessage(n+" of "+total+" tracks queued");
@@ -354,7 +363,9 @@ final class MusicHub {
                             }
                         });
                     }
-                });
+                };
+                if(append)MusicBatch.append(room,songs,progress);
+                else MusicBatch.play(room,songs,start,shuffle,progress);
             }catch(MusicCatalog.Queued partial){problem=partial.getMessage();}
             catch(Exception e){problem="Couldn’t start this selection. Check the room and Sonos queue.";}
             final String error=problem;
@@ -363,6 +374,7 @@ final class MusicHub {
                 job.finish();
                 if(!job.origin.equals(screen.key()))return;
                 if(!error.isEmpty())screen.tell(error);
+                else if(append)screen.tell("Added to the queue in "+room.name);
             });
         });
     }

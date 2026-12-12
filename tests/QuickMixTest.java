@@ -76,6 +76,38 @@ public final class QuickMixTest {
         }
         return ids;
     }
+    private static void alternateLibrary() throws IOException {
+        reset();
+        List<String> seen=new ArrayList<>();
+        List<Entry> songs=QuickMix.build(room,"Rock",2,(ip,id,query,offset,size)->{
+            require(IP.equals(ip) && query.isEmpty() && offset==0,"Wrong query");
+            seen.add(id);
+            List<Entry> entries=new ArrayList<>();
+            if(id.equals(MusicCatalog.GENRES))
+                entries.add(new Entry("plex:genre:5","Rock","","","","","genre",true,0,0));
+            else if(id.equals("plex:genre:5"))
+                entries.add(new Entry("plex:album:6","Title","Test","","","plex:album:6","album",true,0,0));
+            else if(id.equals("plex:album:6"))
+                for(int i=0;i<2;i++)entries.add(new Entry("plex:track:"+i,"Song "+i,"Test","Title","",
+                        "x-file-cifs://nas/Music/"+i+".flac","track",false,200,i));
+            return new MusicCatalog.Page(entries,entries.size());
+        });
+        require(songs.size()==2 && requests.isEmpty() &&
+                seen.equals(Arrays.asList(MusicCatalog.GENRES,"plex:genre:5","plex:album:6")),
+                "Mix changed source during drilldown");
+        Set<Integer> offsets=new HashSet<>();
+        songs=QuickMix.build(room,"All songs",24,(ip,id,query,offset,size)->{
+            require(id.equals(MusicCatalog.TRACKS),"Wrong sampling category");
+            offsets.add(offset);
+            List<Entry> entries=new ArrayList<>();
+            for(int i=offset;i<Math.min(offset+size,85000);i++)
+                entries.add(new Entry("plex:track:"+i,"Song "+i,"Test","","","x-file-cifs://nas/Music/"+i+".mp3",
+                        "track",false,180,i));
+            return new MusicCatalog.Page(entries,85000);
+        });
+        require(requests.isEmpty() && songs.size()==24 && Collections.max(offsets)>65000 && offsets.size()<=7,
+                "Mix should sample the full 85k catalogue with bounded calls");
+    }
     public static void main(String[] args) throws Exception {
         URL.setURLStreamHandlerFactory(protocol->!"http".equals(protocol)?null:new URLStreamHandler(){
             protected URLConnection openConnection(URL u){throw new AssertionError("Unexpected request");}
@@ -146,6 +178,7 @@ public final class QuickMixTest {
             if(i>0)require(!sample.get(i-1).artist.equals(sample.get(i).artist),"Repeated consecutive artist");
         }
         require(artists.size()==12 && deep,"Only sampled first page or failed artist rotation");
+        alternateLibrary();
         Thread.currentThread().interrupt();
         try {QuickMix.build(room,"Rock",24);throw new AssertionError("Expected cancellation");}
         catch(InterruptedIOException cancelled){require(Thread.interrupted(),"Interrupted flag");}

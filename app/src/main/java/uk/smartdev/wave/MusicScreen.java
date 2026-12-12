@@ -49,6 +49,9 @@ final class MusicScreen {
     private String selected="", problem="";
     private int albums, generation;
     final LibraryIndex index;
+    final PlexConfig config;
+    private final PlexCatalog plex;
+    private TextView sourceLabel;
     final MusicSearch finder;
     private List<Entry> candidates=Collections.emptyList();
     private int checkedAlbums=-1, albumClock;
@@ -68,9 +71,42 @@ final class MusicScreen {
 
     MusicScreen(MainActivity activity,LinearLayout panel) {
         a=activity; root=panel; hub=new MusicHub(activity,this,panel);
-        index=new LibraryIndex(a,this::indexed);
+        config=PlexConfig.enabled(a.house.prefs)?PlexConfig.saved(a.house.prefs):null;
+        plex=config==null?null:new PlexCatalog(config);
+        index=plex==null?new LibraryIndex(a,this::indexed):
+            new LibraryIndex(a,this::indexed,(ip,id,start,limit)->{
+                if(start==0)config.refreshSection();
+                return plex.browse(ip,id,start,limit);
+            },config.key);
         finder=new MusicSearch(a,this);
         contentWidth=Math.min(610,a.getResources().getConfiguration().screenWidthDp)-36;
+    }
+
+    boolean usingPlex(){return plex!=null;}
+    String sourceName(){return usingPlex()?"Plex":"Sonos";}
+    private boolean plexPage(String id){
+        return usingPlex() && (id.startsWith("plex:") || id.equals(MusicCatalog.ARTISTS) ||
+                id.equals(MusicCatalog.TRACKS) || id.equals(MusicCatalog.ALBUMS) ||
+                id.equals(MusicCatalog.GENRES) || id.equals(MusicCatalog.PLAYLISTS) ||
+                id.equals(MusicCatalog.ALBUM_ARTISTS));
+    }
+    Page browse(String ip,String id,int offset,int limit)throws java.io.IOException{
+        return plexPage(id)?plex.browse(ip,id,offset,limit):MusicCatalog.browse(ip,id,offset,limit);
+    }
+    Page searchLibrary(String ip,String id,String term,int offset,int limit)throws java.io.IOException{
+        return plexPage(id)?plex.search(ip,id,term,offset,limit):MusicCatalog.search(ip,id,term,offset,limit);
+    }
+    private String categoryName(int i){
+        return usingPlex() && i==4?"Plex playlists":labels[i];
+    }
+    private void showSource(){
+        if(sourceLabel==null)return;
+        LibraryIndex.State s=index.state();
+        String count=String.format(Locale.UK,"%,d",s.scanned);
+        String detail=s.busy && !s.tracksComplete?s.total>0?count+String.format(Locale.UK," / %,d",s.total):"Indexing…":
+                s.unmapped>0?String.format(Locale.UK,"%,d unavailable",s.unmapped):
+                !s.error.isEmpty()?"Check server":count+" tracks";
+        sourceLabel.setText("Plex  ·  "+detail);
     }
 
     void show() {
@@ -88,6 +124,7 @@ final class MusicScreen {
     }
     void destroy() {
         closed=true;
+        if(config!=null)config.stop();
         hide(); cancel(); hub.destroy(); finder.close(); index.close();reads.shutdownNow();
         ui.removeCallbacksAndMessages(null);
     }
@@ -164,12 +201,13 @@ final class MusicScreen {
         p.fromFavourite=true;
         navigate(p);
     }
-    void category(int i) { navigate(new Place(labels[i],ids[i],"",null)); }
+    void category(int i) { navigate(new Place(categoryName(i),ids[i],"",null)); }
     void enter(Entry item) {
         if (item.folder) navigate(new Place(item.title,item.id,"",item));
         else if (item.playable && hub.adding()) hub.add(item);
         else if (item.playable) play(item,false,0);
-        else tell("This item has no playable link. Check the music library in Sonos.");
+        else tell(item.id.startsWith("plex:")?"No matching Sonos file. Check the shared folders in Music source.":
+                "This item has no playable link. Check the music library in Sonos.");
     }
     private void page(Place p,int offset) {
         if (offset>p.offset) p.previous.push(p.offset);
@@ -197,6 +235,7 @@ final class MusicScreen {
             Artwork.refresh(a,false);
         albumCoversReady=state.albumsComplete;trackCoversReady=state.tracksComplete;
         if(!visible || !selected.equals(key()) || selected.isEmpty())return;
+        showSource();
         finder.indexed();
         hub.ranks.indexed();
         if(checkedAlbums!=state.albums || albumsReady!=state.albumsComplete || (picks==null && !state.busy)){
@@ -260,8 +299,8 @@ final class MusicScreen {
             Page result=null;
             Entry details=null;
             try{
-                result=p.query.isEmpty()?MusicCatalog.browse(room.ip,p.id,offset,PAGE):
-                    MusicCatalog.search(room.ip,p.id,p.query,offset,PAGE);
+                result=p.fromFavourite?MusicCatalog.browse(room.ip,p.id,offset,PAGE):
+                        searchLibrary(room.ip,p.id,p.query,offset,PAGE);
                 if(fetchDetails && !Thread.currentThread().isInterrupted())
                     details=MusicCatalog.metadata(room.ip,p.id);
             }catch(Exception ignored){}
@@ -270,7 +309,8 @@ final class MusicScreen {
             ui.post(()->{
                 if(closed || ticket!=generation || stack.peek()!=p)return;
                 loading=false;pending=null;
-                if(loaded==null)problem="Couldn’t read this collection. Check the speaker connection and try again.";
+                if(loaded==null)problem=plexPage(p.id)?"Couldn’t read Plex. Check the server or reconnect in Settings → Music source.":
+                        "Couldn’t read this collection. Check the speaker connection and try again.";
                 else{
                     if(metadata!=null && metadata.folder)p.parent=metadata;
                     p.results=loaded;
@@ -296,6 +336,9 @@ final class MusicScreen {
             tell("Check the selected room and try again."); return;
         }
         if (!item.playable) {tell("Choose a track to play.");return;}
+        if(item.folder && item.id.startsWith("plex:")){
+            hub.plexFolder(item,append,Math.max(0,at-1));return;
+        }
         changing=true;
         if (!append) a.changingSource();
         String origin=selected;
@@ -362,16 +405,23 @@ final class MusicScreen {
     void redraw() {
         if (closed) return;
         if (hub.custom()) {hub.drawCustom();return;}
-        root.removeAllViews(); roomName=null; carousel=null;
+        root.removeAllViews(); roomName=null; sourceLabel=null; carousel=null;
         Place p=stack.peek();
         LinearLayout top=a.row();
         if(p!=null || hub.adding())button(top,"back","Back",this::back);
         TextView title=a.title(p==null?"Music":p.parent==null?p.title:kind(p.parent),p==null?24:21);
         a.ellipsise(title); a.flex(top,title,WRAP_CONTENT);
+        if(p==null && usingPlex()){
+            sourceLabel=line("",13,PASTEL);
+            sourceLabel.setMaxWidth(a.dp(Math.max(120,contentWidth-141)));
+            sourceLabel.setGravity(Gravity.CENTER_VERTICAL);
+            a.button(sourceLabel,"Plex music source",v->a.librarySettings());
+            a.add(top,sourceLabel,WRAP_CONTENT,44);showSource();
+        }
         if (leader()!=null) button(top,"search","Search music library",this::search);
         root.addView(top); a.gap(root,5);
         if (leader()==null) {
-            tip("Connect to a Sonos room to browse its music library.");
+            tip("Connect to a Sonos room to browse music.");
             a.add(root,action("Go to speakers",true,a::showMixer),MATCH_PARENT,WRAP_CONTENT);
             a.gap(root,18);hub.playlistRows();return;
         }
@@ -403,7 +453,7 @@ final class MusicScreen {
     }
     private void aboutPicks(){
         AlertDialog.Builder info=new AlertDialog.Builder(a).setTitle("Album picks")
-                .setMessage("Wave shuffles up to eight albums from your Sonos library that match Kworb’s worldwide Spotify top 100 from 12 December 2026. Alternate editions count once.\n\nWave uses your Sonos artwork when available. Built-in thumbnails from Deezer and Spotify fill gaps even when online artwork is off.")
+                .setMessage("Wave shuffles up to eight albums from your selected library that match Kworb’s worldwide Spotify top 100 from 12 December 2026. Alternate editions count once.\n\nWave uses your library artwork when available. Built-in thumbnails from Deezer and Spotify fill gaps even when online artwork is off.")
                 .setPositiveButton("Done",null)
                 .setNeutralButton("Artwork",(d,i)->a.albumArtwork());
         if(catalogue!=null && picks!=null && !picks.isEmpty())
@@ -437,8 +487,8 @@ final class MusicScreen {
         albumShelf.addView(heading);
         if (picks==null || picks.isEmpty()) {
             LibraryIndex.State state=index.state();
-            String hint=state.albumsComplete?(state.albums==0?"No indexed albums yet. Set up a music share in Sonos and refresh Wave.":"No albums from this top 100 in your library. Browse your collection below."):
-                state.busy || state.error.isEmpty()?"Finding albums in your Sonos library…":"Couldn’t finish indexing. Tap to retry.";
+            String hint=state.albumsComplete?(state.albums==0?"No indexed albums yet. Check the selected library and refresh Wave.":"No albums from this top 100 in your library. Browse your collection below."):
+                state.busy || state.error.isEmpty()?"Finding albums in your library…":"Couldn’t finish indexing. Tap to retry.";
             TextView message=a.text(hint,14,SUB,"sans-serif");
             a.pad(message,0,6,8);albumShelf.addView(message);
             if(!state.busy && !state.albumsComplete)a.button(message,"Retry indexing",v->warm());
@@ -468,15 +518,16 @@ final class MusicScreen {
         root.addView(a.title("Browse library",20)); a.gap(root,12);
         LinearLayout box=a.col(); box.setBackground(a.box(PANEL,BORDER,16)); root.addView(box);
         for (int i=0;i<ids.length;i++) {
+            if(usingPlex() && (i==5 || i==7))continue; // Plex artist pages already group albums.
             if (i>0) a.divider(box);
             int which=i;
             LinearLayout row=a.row(); a.pad(row,15,9,9); row.setMinimumHeight(a.dp(54));
             row.setBackground(a.touch(0,0,14));
             a.add(row,new Glyph(icons[i],PURPLE,22),23,24); a.gap(row,14);
-            TextView name=a.label(labels[i],16,INK); a.flex(row,name,WRAP_CONTENT);
+            TextView name=a.label(categoryName(i),16,INK); a.flex(row,name,WRAP_CONTENT);
             if(i==1){albumCount=line(albums>0?Integer.toString(albums):"",13,SUB);row.addView(albumCount);a.gap(row,9);}
             a.add(row,new Glyph("right",SUB,17),18,21);
-            a.button(row,labels[i],v->category(which)); box.addView(row);
+            a.button(row,categoryName(i),v->category(which)); box.addView(row);
         }
     }
     private void progress() {
@@ -507,7 +558,7 @@ final class MusicScreen {
             } else if (!p.query.isEmpty()) {
                 tip("No matches in "+p.title.toLowerCase(Locale.UK)+". Try a different name or category.");
                 a.add(root,action("Search again",false,this::search),MATCH_PARENT,WRAP_CONTENT);
-            } else tip("No entries here. Check whether this music is indexed in Sonos.");
+            } else tip("No entries here. Check the selected music library.");
             return;
         }
         boolean more=p.offset>0 || p.offset+list.size()<total;
@@ -628,6 +679,7 @@ final class MusicScreen {
         TextView title=a.label(entry.title,15,INK);
         title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END); words.addView(title);
         String desc=entry.artist;
+        if(!entry.playable && !entry.folder && entry.id.startsWith("plex:"))desc="Check shared folder";
         if (album && desc.equals(p.parent.artist)) desc="";
         if (!album && !entry.album.isEmpty() && !entry.album.equals(entry.title))
             desc+=(desc.isEmpty()?"":"  ·  ")+entry.album;

@@ -78,6 +78,7 @@ final class Instruments {
                 case "settings":
                     lines(c,3,7,7,7); lines(c,12,7,21,7); c.drawCircle(9.5f,7,2.5f,p);
                     lines(c,3,17,12,17); lines(c,17,17,21,17); c.drawCircle(14.5f,17,2.5f,p); break;
+                case "right": lines(c,9,5,16,12,9,19); break;
                 case "chevron": lines(c,6.6f,9,12,14.4f,17.4f,9); break;
                 case "cast":
                     path.reset(); path.moveTo(2,8); path.lineTo(2,5); path.quadTo(2,3.5f,4,3.5f);

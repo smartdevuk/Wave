@@ -2,7 +2,7 @@
 
 Play music and podcasts through Sonos, group rooms and control the queue from one Android app. Wave also streams eligible audio from other apps on your phone.
 
-**[Download Wave 2.6.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.6.0.apk)** · [SHA-256 checksum](downloads/SHA256SUMS) · [Watch the 32-second walkthrough](media/demo.mp4?raw=1) · [User guide](GUIDE.md)
+**[Download Wave 2.7.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.7.0.apk)** · [SHA-256 checksum](downloads/SHA256SUMS) · [Watch the 32-second walkthrough](media/demo.mp4?raw=1) · [User guide](GUIDE.md)
 
 Android 10 or later. Connect to the same home network as your speakers. Already using Wave? Install the signed APK over your current version to keep your playlists, subscriptions and play counts.
 
@@ -27,13 +27,21 @@ Android 10 or later. Connect to the same home network as your speakers. Already 
 
 [Album picks offline](media/album-picks.png) · [See the full ranking](media/ranking.png) · [Preview a mix](media/mix.png) · [Open a playlist](media/playlist.png) · [Save a song](media/save.png) · [Ten-track preview](media/queue10.png) · [Full queue](media/queue.png) · [Stream from the phone](media/stream.png)
 
-The screenshots and walkthrough show Wave’s Android views with simulated speakers and sample music. The walkthrough shows version 2.3. The Music overview and ranking screenshots show 2.4. The Sonos player, Album picks and playlist chooser show 2.6. The queue preview is unchanged from 2.5.
+The screenshots and walkthrough show Wave’s Android views with simulated speakers and sample music. The walkthrough shows version 2.3. The Music overview and ranking screenshots show 2.4. The Sonos player, Album picks and playlist chooser show 2.6. The queue preview is unchanged from 2.5. The music source screens show 2.7.
 
 **[Sonos waveforms](GUIDE.md#sonos-waveforms)** use the audio in a downloaded or relayed podcast, a linked music folder or a file of measurements you can make on a computer. When Wave cannot read a track, a repeating pattern shows playback progress.
 
 ## Find music you already own
 
-Wave reads the music library indexed by Sonos. No Plex server or Spotify account is required. A private index on your phone lets you search during the initial scan and resume after an interruption.
+**Sonos is the default music source.** No Plex account or extra server is required. If your collection is bigger than the Sonos index, choose **Settings & help → Music source → Plex Media Server**. [Set up Plex with a shared music folder](GUIDE.md#using-plex).
+
+Wave can browse Plex, search its tracks and build mixes from the same files your speakers can already access. The speakers play directly from the share. Changing libraries leaves your queue, group and volume alone. Separate local indexes let you search during the first scan and resume after an interruption.
+
+<p align="center">
+  <img src="media/music-source.png" width="30%" alt="Music source settings with the Sonos library selected">
+  <img src="media/plex-connect.png" width="30%" alt="Connect to Plex through a browser or manually">
+  <img src="media/shared-folders.png" width="30%" alt="Match a Plex folder to the existing Sonos music share">
+</p>
 
 **Most played** counts library tracks played through Wave. **UK hits** matches current and historical charts against your library, including 1980s and 1990s selections. **Album picks** shuffles up to eight albums you own from a snapshot of the worldwide Spotify top 100 by total streams.
 
@@ -59,7 +67,7 @@ The local build produces `out/Wave.apk` with your own signing key. Android requi
 
 ## Credits
 
-Wave is an independent project and has no affiliation with Sonos. Local controls depend on speaker firmware and network settings.
+Wave is an independent project with no affiliation with Sonos or Plex. Local controls depend on speaker firmware and network settings.
 
 - [Jump3r MP3 encoder, source and LGPL notices](third-party/README.md)
 - [UK Top 10 data, Wikipedia contributors and CC BY-SA 4.0 attribution](app/src/main/assets/charts/SOURCES.md)

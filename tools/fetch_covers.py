@@ -12,7 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'app/src/main/assets'
 PICKS = ASSETS / 'picks'
-APK = ROOT / 'downloads/Wave-2.6.0.apk'
+APK = ROOT / 'downloads/Wave-2.7.0.apk'
 MAX = 2 * 1024 * 1024
 SOURCES = {
     'deezer': (r'[0-9]{1,15}', r'https://cdn-images\.dzcdn\.net/images/cover/[0-9a-f]{32}/250x250-000000-80-0-0\.jpg'),

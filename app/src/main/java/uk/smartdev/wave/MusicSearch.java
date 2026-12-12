@@ -192,7 +192,7 @@ final class MusicSearch {
                 LibraryIndex.State state=music.index.state();
                 if(category==1 && state.artistsComplete || category==2 && state.tracksComplete || category==3 && state.albumsComplete)continue;
                 try{
-                    snapshot.addAll(MusicCatalog.search(room.ip,ID[category],term,0,which==0?6:LIMIT).items);
+                    snapshot.addAll(music.searchLibrary(room.ip,ID[category],term,0,which==0?6:LIMIT).items);
                 }catch(Exception ignored){}
             }
             ui.post(()->{
@@ -205,7 +205,7 @@ final class MusicSearch {
         int old=results.getChildCount()==0?scroll:viewport.getScrollY();
         LinkedHashMap<String,Entry> unique=new LinkedHashMap<>();
         for(List<Entry> list:Arrays.asList(cached,direct))
-            for(Entry item:list)unique.putIfAbsent(item.folder?item.kind+"|"+item.id:item.uri,item);
+            for(Entry item:list)unique.putIfAbsent(item.folder || item.uri.isEmpty()?item.kind+"|"+item.id:item.uri,item);
         boolean more=unique.size()>limit,building=filter<=3 && !complete();
         String message=unique.isEmpty()?(waiting?"Searching…":building?"No matches yet":"No matches"):
                 Math.min(unique.size(),limit)+(more?"+":"")+(unique.size()==1?" match":" matches");
@@ -219,7 +219,7 @@ final class MusicSearch {
         if(more && limit<120){
             results.addView(music.action("Show more",false,()->{limit+=LIMIT;readLocal();}));
         }else if(filter!=0 && (filter>3 || building || more)){
-            results.addView(music.action("Browse results on Sonos",false,()->{
+            results.addView(music.action("Browse results on "+music.sourceName(),false,()->{
                 depth=music.depth();scroll=viewport.getScrollY();hide();music.searchMore(FILTER[filter],ID[filter],text);
             }));
         }

@@ -140,6 +140,51 @@ public final class MusicBatchTest {
         public InputStream getErrorStream() {return data("<Fault>"+value("errorCode",reply.substring(6))+"</Fault>");}
         public InputStream getInputStream() {return data("<u:"+action+"Response xmlns:u='urn:test'>"+reply+"</u:"+action+"Response>");}
     }
+    private static void alternateLibrary() throws IOException {
+        Speaker s=reset();
+        Entry playlist=album("plex:playlist:19","playlist");
+        List<String> reads=new ArrayList<>();
+        List<Entry> songs=MusicBatch.expand(ROOM,playlist,(ip,id,offset,limit)->{
+            require(IP.equals(ip) && limit==64,"Wrong location or limit");
+            reads.add(id+"@"+offset);
+            if(id.equals(playlist.id))return new MusicCatalog.Page(Arrays.asList(
+                    album("plex:album:27","album"),entry(35)),2,"rev6");
+            require(id.equals("plex:album:27"),"Wrong nested album");
+            return new MusicCatalog.Page(tracks(35).subList(offset,Math.min(35,offset+15)),35,"rev6");
+        });
+        require(songs.size()==36 && s.pages.isEmpty() && reads.equals(Arrays.asList("plex:playlist:19@0",
+                "plex:album:27@0","plex:album:27@15","plex:album:27@30")),"Alternate index or pagination");
+        reject(()->MusicBatch.expand(ROOM,playlist,(ip,id,o,n)->new MusicCatalog.Page(Collections.emptyList(),2)));
+        reject(()->MusicBatch.expand(ROOM,playlist,(ip,id,o,n)->new MusicCatalog.Page(tracks(1),2,"rev"+o)));
+        require(s.queue.size()==1,"Reading a collection must not enqueue it");
+        for(String source:Arrays.asList(QUEUE,TV)){
+            s=reset();
+            s.source=source;
+            MusicBatch.append(ROOM,songs,new MusicBatch.Progress(){
+                public boolean update(int n,int t){require(t==36,"Wrong length");speaker.starts.add(n);return true;}
+                public void started(){throw new AssertionError("Append reported a playback start");}
+            });
+            require(s.starts.equals(Arrays.asList(0,16,32,36)) && s.queue.size()==37 &&
+                    s.queue.get(0).equals(OLD),"Lost queue or progress");
+            for(int i=0;i<songs.size();i++)require(s.queue.get(i+1).equals(entry(i).uri),"Changed track or order");
+            require(s.source.equals(source) && s.mode.equals("SHUFFLE") && s.activations+s.seeks+s.plays==0,
+                    "Append changed source, play mode, position or playback");
+        }
+        s=reset();
+        reject(()->MusicBatch.append(ROOM,songs,(n,t)->{if(n==16)speaker.source=TV;return true;}));
+        require(s.queue.size()==17 && TV.equals(s.source),"Append must stop on TV takeover");
+        s=reset();
+        reject(()->MusicBatch.append(ROOM,songs,(n,t)->{if(n==16)speaker.version++;return true;}));
+        require(s.queue.size()==17,"Append ignored a simultaneous edit");
+        s=reset();
+        reject(()->MusicBatch.append(ROOM,songs,(n,t)->n<16));
+        require(s.queue.size()==17,"Append ignored cancellation");
+        Entry unresolved=new Entry("plex:track:19","Unmapped","","","","plex:track:19","track",false,0,0);
+        int before=calls;
+        reject(()->MusicBatch.append(ROOM,Arrays.asList(entry(1),unresolved),null));
+        reject(()->MusicBatch.play(ROOM,Arrays.asList(unresolved,entry(2)),0,false,null));
+        require(calls==before,"Internal catalogue links must not reach the speaker");
+    }
     private static void exercise() throws IOException {
         List<Entry> items=tracks(37);
         Speaker s=reset();
@@ -218,6 +263,7 @@ public final class MusicBatchTest {
             }
         });
         exercise();
+        alternateLibrary();
         System.out.println("Sonos playlist and mix tests passed ("+calls+" simulated requests)");
     }
 }

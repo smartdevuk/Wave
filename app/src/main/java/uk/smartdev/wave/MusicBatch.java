@@ -18,6 +18,9 @@ import static uk.smartdev.wave.Sonos.*;
 final class MusicBatch {
     private MusicBatch() {}
     private static final int MAX_BATCH=16;
+    interface Browser {
+        MusicCatalog.Page browse(String ip,String id,int offset,int limit) throws IOException;
+    }
     interface Progress {
         boolean update(int queued,int total);
         /** The first batch is playing. Start monitoring while the remainder is added. */
@@ -41,17 +44,21 @@ final class MusicBatch {
 
     /** Read every page, including short pages returned by older speakers. */
     static List<Entry> expand(Room room,Entry album) throws IOException {
+        return expand(room,album,MusicCatalog::browse);
+    }
+    static List<Entry> expand(Room room,Entry album,Browser browser) throws IOException {
         if(track(album))return Collections.singletonList(album);
         coordinator(room);
         List<Entry> tracks=new ArrayList<>();
-        expand(room.ip,album,tracks,new HashSet<>());
+        expand(room.ip,album,tracks,new HashSet<>(),browser);
         return tracks;
     }
 
     private static boolean track(Entry e) {
-        return e!=null && e.playable && !e.folder && "track".equals(e.kind);
+        return e!=null && e.playable && !e.folder && "track".equals(e.kind) &&
+                !e.uri.regionMatches(true,0,"plex:",0,5);
     }
-    private static void expand(String ip,Entry item,List<Entry> out,Set<String> path) throws IOException {
+    private static void expand(String ip,Entry item,List<Entry> out,Set<String> path,Browser browser) throws IOException {
         if(item==null || !("album".equals(item.kind) || "playlist".equals(item.kind)))
             throw new IOException("Select a track, album or playlist.");
         if(path.size()>=8 || !path.add(item.id))throw new IOException("Nested playlist could not be opened.");
@@ -59,14 +66,16 @@ final class MusicBatch {
         String revision="";
         do {
             check();
-            MusicCatalog.Page page=MusicCatalog.browse(ip,item.id,offset,64);
+            MusicCatalog.Page page=browser.browse(ip,item.id,offset,64);
+            if(page.total<offset+page.items.size() || page.items.isEmpty() && offset<page.total)
+                throw new IOException("Incomplete collection. Open it again.");
             if(total>=0 && (total!=page.total || !revision.equals(page.updateId)))
                 throw new IOException("The collection changed. Open it again.");
             total=page.total;
             revision=page.updateId;
             for(Entry e:page.items) {
                 if(track(e))out.add(e);
-                else if(e.folder)expand(ip,e,out,path);
+                else if(e.folder)expand(ip,e,out,path,browser);
                 else throw new IOException("A track in this collection has no playable link.");
             }
             offset+=page.items.size();
@@ -80,6 +89,16 @@ final class MusicBatch {
      * No queue clearing and no blind retries on timeout or partial success.
      */
     static void play(Room room,List<Entry> tracks,int start,boolean shuffle,Progress progress) throws IOException {
+        enqueue(room,tracks,start,shuffle,true,progress);
+    }
+
+    /** Append without selecting the queue, changing the play mode or starting playback. */
+    static void append(Room room,List<Entry> tracks,Progress progress) throws IOException {
+        enqueue(room,tracks,0,false,false,progress);
+    }
+
+    private static void enqueue(Room room,List<Entry> tracks,int start,boolean shuffle,boolean play,
+                                Progress progress) throws IOException {
         if(tracks==null || tracks.isEmpty())throw new IOException("Choose at least one track.");
         if(!shuffle && (start<0 || start>=tracks.size()))throw new IOException("Choose a track to start from.");
         List<Entry> order=new ArrayList<>(tracks.subList(shuffle?0:start,tracks.size()));
@@ -93,13 +112,13 @@ final class MusicBatch {
         String source=currentUri(ip);
         String update="0";
         check();
-        if(queue.equals(source))normal(ip);
+        if(play && queue.equals(source))normal(ip);
         try {
             while(queued<total) {
                 check();
-                if(started && (queued%MAX_BATCH==0 || !singles)) {
+                if(queued>0 && (queued%MAX_BATCH==0 || !singles)) {
                     coordinator(room);
-                    requireSource(ip,queue);
+                    requireSource(ip,play?queue:source);
                 }
                 Element result=null;
                 int size=1;
@@ -155,11 +174,14 @@ final class MusicBatch {
                 tail=first+added-1;
                 queued+=added;
                 notifyProgress(progress,queued,total);
-                if(!started) {
-                    // Start after the first accepted group. A slow playlist import
-                    // must never take a changed room or TV source back over.
+                if(queued==added) {
+                    // Recheck after the first accepted group, even for an append.
                     coordinator(room);
                     requireSource(ip,source);
+                    if(!play) {
+                        verifyQueue(ip,first,tail,update);
+                        continue;
+                    }
                     if(!source.equals(queue)) {
                         soap(ip,TRANSPORT,"SetAVTransportURI","InstanceID","0","CurrentURI",queue,
                                 "CurrentURIMetaData","");
@@ -179,7 +201,7 @@ final class MusicBatch {
             throw e;
         } catch(IOException problem) {
             if(queued==0)throw problem;
-            String message=queued+" of "+total+" tracks added. "+(started
+            String message=queued+" of "+total+" tracks added. "+(started || !play
                     ?"Check the queue before adding the rest.":"Open the Sonos queue to play them.");
             throw new MusicCatalog.Queued(message,problem);
         }

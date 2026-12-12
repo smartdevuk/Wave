@@ -107,11 +107,11 @@ final class MusicRanks {
                 loadingRow.addView(line);area.addView(loadingRow);return;
             }
             if(matches==null || matches.isEmpty()){
-                String text=matches!=null && !screen.index.state().tracksComplete?"Indexing paused. Retry when the speaker is available.":
+                String text=matches!=null && !screen.index.state().tracksComplete?"Indexing paused. Retry when the library is available.":
                         matches!=null?"No matches in your library. Try another period.":
                         !notice.isEmpty()?notice:period>=HitCharts.LIVE?
                         "Compare Apple Music’s UK Top 100 with your library on this phone.":
-                        "Find UK hits in your Sonos library.";
+                        "Find UK hits in your library.";
                 boolean retry=matches==null || !screen.index.state().tracksComplete;
                 empty(text,retry?"Find matches":"Change period",retry?()->load(false):this::choose);
                 if(matches!=null || !notice.isEmpty()) {
@@ -178,7 +178,7 @@ final class MusicRanks {
     private void settings(){
         boolean on=history.enabled();
         screen.dialog(new AlertDialog.Builder(a).setTitle("Listening history")
-                .setMessage("Wave counts a play after 30 seconds or halfway through a shorter track. It follows the most recent library queue started in Wave, including while the phone is locked. The notification lets you stop counting for that session.\n\nHistory stays on this phone. Only music from the Sonos file library counts.")
+                .setMessage("Wave counts a play after 30 seconds or halfway through a shorter track. It follows the most recent library queue started in Wave, including while the phone is locked. The notification lets you stop counting for that session.\n\nHistory stays on this phone. Only music files played from a Sonos share count.")
                 .setPositiveButton(on?"Turn off":"Turn on",(d,i)->{history.enabled(!on);render();})
                 .setNegativeButton("Close",null).setNeutralButton("Clear history",(d,i)->
                         screen.dialog(new AlertDialog.Builder(a).setTitle("Clear listening history?")
@@ -187,7 +187,7 @@ final class MusicRanks {
     }
     private void about(){
         screen.dialog(new AlertDialog.Builder(a).setTitle("How UK hits work")
-            .setMessage("Decades use a track’s first UK Top 10 appearance, from 1952 to 3 December 2026. Wave ranks hits using peak position and weeks in the Top 10. This is a Wave score, independent of sales. Data adapted from Wikipedia contributors under CC BY-SA 4.0.\n\nUK now uses Apple Music’s UK Top 100. Its one-year and five-year options filter that chart by release date.\n\nWave compares titles and artists on this phone. Your library stays private. Some editions or credits may differ. The index stays on this phone and resumes after interruption. Results can change while indexing. Refresh matches rebuilds the index from Sonos.")
+            .setMessage("Decades use a track’s first UK Top 10 appearance, from 1952 to 3 December 2026. Wave ranks hits using peak position and weeks in the Top 10. This is a Wave score, independent of sales. Data adapted from Wikipedia contributors under CC BY-SA 4.0.\n\nUK now uses Apple Music’s UK Top 100. Its one-year and five-year options filter that chart by release date.\n\nWave compares titles and artists on this phone. Your library stays private. Some editions or credits may differ. The index stays on this phone and resumes after interruption. Results can change while indexing. Refresh matches rebuilds the index from the selected library.")
             .setNegativeButton("Close",null).setNeutralButton("Sources",(d,i)->sources())
             .setPositiveButton("Refresh matches",(d,i)->load(true)));
     }

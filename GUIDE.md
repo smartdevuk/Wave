@@ -1,8 +1,8 @@
-# Wave 2.6.0 guide
+# Wave 2.7.0 guide
 
-[Download the Android app](downloads/Wave-2.6.0.apk?raw=1) · [Watch the walkthrough](media/demo.mp4) · [Back to the project](README.md)
+[Download the Android app](downloads/Wave-2.7.0.apk?raw=1) · [Watch the walkthrough](media/demo.mp4) · [Back to the project](README.md)
 
-**Updating from an earlier Wave build** — Open the APK and choose Update. Versions 2.5 and 2.6 use the same application ID and signing certificate. Keep the existing installation to retain local playlists, listening history, subscriptions and downloads. To bring subscriptions from a separate podcast app, export OPML there and import it in Wave.
+**Updating from an earlier Wave build** — Open the APK and choose Update. Versions 2.5, 2.6 and 2.7 use the same application ID and signing certificate. Keep the existing installation to retain local playlists, listening history, subscriptions and downloads. To bring subscriptions from a separate podcast app, export OPML there and import it in Wave.
 
 ## First listen
 
@@ -86,23 +86,43 @@ A direct transfer shares the resolved episode URL, including any embedded tokens
 
 ## Music
 
-Wave browses the library that your speakers have already indexed. Set up or update your network music share in Sonos first if the index is empty. No Plex account or server connection is required. Wave never asks for your NAS password.
+Wave uses **Sonos music library** by default. If that library is empty, configure or update your music share in Sonos. No Plex account is required. Wave never asks for your NAS password.
+
+### Using Plex
+
+Use this option if Plex sees more of your files than the speakers have indexed. You need a local Plex Media Server with a music library, a Sonos room and a network share that the speakers already have permission to read. Your phone needs access to the server on your home network.
+
+1. Tap the sliders at the top right. Choose **Settings & help → Music source → Plex Media Server**.
+2. Tap **Sign in**. Approve Wave in your browser, return to Wave and tap **Continue**. Pick your local server and, if prompted, a music library. Sign-in lists servers you own. Alternatively, **Manual** accepts a local IPv4 address, an optional port (default 32400) and a Plex token if the server requires one. Enter the address of the Plex server here, which may be a different computer from the NAS.
+3. Match each **Plex folder** to its **Sonos folder**. Wave suggests the network path if Plex already uses it or a recent Sonos scan has a matching folder. Check each suggestion, including capitalisation and subfolders. For example, if Plex sees `/media/Music/Artist/Album/Song.flac` and Sonos sees `//NAS/Music/Artist/Album/Song.flac`, match `/media/Music` to `//NAS/Music`.
+4. Choose **Check tracks**. Wave reads a sample and shows the reported track count and an example path. Confirm that the sample is correct before tapping **Use Plex**. This checks path conversion without asking the speaker to play anything.
+5. Open **Music**. The Plex label shows indexing progress. You can search, play and use other tabs during the scan. Try a song that was missing from the Sonos library. A large collection may take several minutes to index.
+
+[Source selector](media/music-source.png) · [Plex connection](media/plex-connect.png) · [Folder matching](media/shared-folders.png)
+
+**Playback.** Wave uses Plex for the catalogue, including artists, albums, tracks, genres, artwork and audio playlists. Quick play, search, Album picks and UK hits follow the selected source. Music still enters the normal Sonos queue as network file paths. The speakers read those files directly, so queued music can continue after you close Wave. Allow large selections to finish queuing first. Room grouping, volume, shuffle and podcast playback work as before. Wave playlists and listening history stay on the phone across both sources. Wave reads Plex playlists without editing them or writing play counts back to Plex.
+
+**Limits.** The Plex option does not increase the speakers’ own index or queue capacity. A file beyond the speaker index still needs a readable path and an audio format that Sonos supports. Wave does not use Plex transcoding, remote relays or phone streaming for library playback. The sample cannot prove that every speaker has access. If a track appears but won’t play, compare the displayed path with the Sonos share, confirm the speaker can read that share, then try a known working song. A track with no usable Plex file path is marked unavailable. Check the folder mapping or use the server owner’s account.
+
+**Switch or disconnect.** Select **Sonos music library** to switch back and keep the Plex connection for later. The current queue, room and volume stay as they are. Each source has its own search cache. Tap the Plex label on the Music screen or open **Music source → Manage Plex** to change folders, refresh the Plex index, reconnect after an address change or forget the server. Forgetting removes the saved connection and its index from Wave. Any tracks already saved to a Wave playlist or listening history retain their paths.
+
+**Connection and privacy.** Browser sign-in uses the [Plex authentication and server discovery APIs](https://developer.plex.tv/pms/). Wave requests local servers, prefers HTTPS and verifies the server identity before using a saved grant. If you choose local HTTP, the connection, including the access token, is unencrypted. Use HTTP only on a trusted network. Wave protects a stored token with the Android Keystore and keeps it out of artwork references, playback links and Sonos metadata. Keep tokens private. The regular online cover setting still applies to missing images.
 
 ### Search and large libraries
 
 Tap the magnifier and type a few letters. **All** looks across artists, tracks and albums. A query can combine part of a title and an artist. Narrow the results with a filter, or swipe the filter row for more categories. Hold a track or album, or tap **+**, to add it to a playlist.
 
-The first visit starts a background index of tracks, artists and albums. Wave can reuse a recent, complete 2.2 chart cache after checking it against the speaker. The first scan of a large collection can take several minutes. Continue listening or switch tabs while results fill in. On later launches Wave checks the speaker and can resume at the last saved page. Indexing can pause if Android stops the app. The index stays in Wave’s private storage and contains metadata, paths and artwork references. It does not copy the music itself.
+The first visit starts a background index of tracks, artists and albums. Wave can reuse a recent, complete 2.2 chart cache after checking it against the speaker. The first scan of a large collection can take several minutes. Continue listening or switch tabs while results fill in. On later launches Wave checks the selected source and can resume at the last saved page. Indexing can pause if Android stops the app. The index stays in Wave’s private storage and contains metadata, paths and artwork references. It does not copy the music itself.
 
-Search uses this index on the phone. While it is incomplete, Wave may also send the query directly to the selected speaker. Extra categories such as genres and imported playlists use the speaker. Chart comparisons stay on the phone. No library search text, file paths or listening history go to a chart provider.
+Search uses this index on the phone. While it is incomplete, Wave may also send the query directly to the selected library. Extra categories such as genres and imported playlists use that source. Chart comparisons stay on the phone. No library search text, file paths or listening history go to a chart provider.
 
 **Album picks** randomly selects up to eight matching albums from a [snapshot of the 100 most-streamed Spotify releases worldwide](app/src/main/assets/charts/ALBUMS.md). Wave uses the artist and album tags and groups alternate editions. If your collection has fewer than eight matches, the shelf is shorter. Use shuffle beside that heading for a fresh selection. The complete library stays available under **Browse library**.
 
 ### Album artwork
 
-Wave tries the cover supplied by the speaker first. If it is missing or fails to load, Wave checks the local index for the same file, album and other tracks with matching artist and album tags. The library, playlists, rankings and Sonos player all use this fallback. The index from Wave 2.3 upgrades on the phone.
+Wave tries the cover supplied by the selected library first. If it is missing or fails to load, Wave checks the local index for the same file, album and other tracks with matching artist and album tags. The library, playlists, rankings and Sonos player all use this fallback. The index from Wave 2.3 upgrades on the phone.
 
-**Album picks** has built-in covers for all 100 chart entries. A tile can show its backup thumbnail while the speaker responds. A usable Sonos cover replaces it. Your library determines which albums appear. With three matches you see three albums. With 20 matches you see eight at a time. Shuffle the shelf to change the selection, or tap **Global top 100 → Sources** for the original listings.
+**Album picks** has built-in covers for all 100 chart entries. A tile can show its backup thumbnail while the library responds. A usable library cover replaces it. Your library determines which albums appear. With three matches you see three albums. With 20 matches you see eight at a time. Shuffle the shelf to change the selection, or tap **Global top 100 → Sources** for the original listings.
 
 **Online album artwork** is on by default in 2.6, including upgrades with no saved preference. An explicit off setting is preserved. To use only local and built-in images, open **Settings & help → Online album artwork → Turn off**. The chart covers still work.
 
@@ -125,7 +145,7 @@ Wave samples the Sonos index and rotates artists. It uses genre tags, artist nam
 * The first two playlists appear near the top. Select **Show all** for more. Tap the play triangle for the original order, shuffle for a fresh order, or the name to open it. Tap a song in a Wave playlist to play from that point.
 * Hold a track or album in the library to add it. You can also use the track menu or the **+** on an album. Create a playlist from the chooser or with **+** next to Playlists. Open a playlist and use **+** to browse, tap several songs and finish with **Done**. Adding the same file twice leaves one copy.
 * In a Wave playlist, use **…** beside a song to move it, copy it to another playlist or remove it. The top menu lets you rename or delete the list. Wave stores these playlists on this phone. Uninstalling Wave or clearing its data removes them.
-* Existing Sonos playlists are labelled separately. Open one and tap a song to play from there, or hold its shortcut to copy its tracks into a Wave playlist. Editing a copy leaves the original intact.
+* Playlists from the selected source are labelled **Sonos playlist** or **Plex playlist**. Open one and tap a song to play from there, or hold its shortcut to copy its tracks into a Wave playlist. Editing a copy leaves the original intact.
 * Mixes and Wave playlists append the requested tracks to the current Sonos queue and jump to the first new track. Wave sets normal play mode and shuffles a copy of the list when requested. Older items remain in the queue. If interrupted, check the queue before trying again, as a speaker may have accepted some tracks already.
 
 ### Most played and UK hits
@@ -145,7 +165,7 @@ Tap the period beside **Most played** and choose **History** to turn counting of
 
 ### Browse
 
-Swipe across **Album picks**, refresh the selection with the shuffle icon or search a category. Browse artists, albums, tracks, genres, imported playlists, album artists, Sonos playlists and folders. Tap the page range to jump through a long list. An album track’s menu can start the album from there. **Add to queue** leaves the current track playing. The room picker and **Now playing** open the same controls used elsewhere in Wave.
+Swipe across **Album picks**, refresh the selection with the shuffle icon or search a category. Both sources offer artists, albums, tracks, genres and playlists. Album artists and folder browsing are available in Sonos mode. Saved Sonos playlists remain accessible with either source. Tap the page range to jump through a long list. An album track’s menu can start the album from there. **Add to queue** leaves the current track playing. The room picker and **Now playing** open the same controls used elsewhere in Wave.
 
 ## Testing on your phone
 
@@ -185,9 +205,9 @@ python3 tests/test_waveforms.py
 gradle :app:testDebugUnitTest
 ```
 
-The first command needs JDK 17 or 21, Python 3 and FFmpeg. It exercises loopback Sonos SOAP, discovery-response filtering, malformed XML, group changes, streaming HTTP, listener isolation, reconnects and MP3 decoding. The Android 15 Robolectric tests use simulated services, Wi-Fi and HTTP responses. They cover membership, named volume feedback, phone mute recovery, Wi-Fi recovery, stream retries, TV takeover, queue editing, EQ, timers, spectrum, podcast storage, nine-hop redirect handling, rejected direct playback, relay handoff, progress, thumbnail loading, local artwork recovery, all 100 thumbnail references, shelf rendering offline, queue-to-playlist shortcuts, waveform import, seek gestures and cancellation, two independent sample libraries, optional online matching and caching, ranked playback, queue shuffle, favourites, playback navigation, live search, ten-track queue previews and full queue paging, in-player grouping, a synthetic 50,000-song index, interruption and resume, chart caching, album selection, library browsing, playlist storage and editing, listening history, archive and date filters, and local chart matching. The loopback suite includes seasonal mix selection and batch queuing with simulated speaker responses. A separate socket test exercises the actual file relay including byte ranges, reconnects, concurrent requests and access controls. Each class runs separately because some tests install a process-wide URL handler factory.
+The first command needs JDK 17 or 21, Python 3 and FFmpeg. It exercises loopback Sonos SOAP, discovery-response filtering, malformed XML, group changes, streaming HTTP, listener isolation, reconnects and MP3 decoding. The Android 15 Robolectric tests use simulated services, Wi-Fi and HTTP responses. They cover membership, named volume feedback, phone mute recovery, Wi-Fi recovery, stream retries, TV takeover, queue editing, EQ, timers, spectrum, podcast storage, nine-hop redirect handling, rejected direct playback, relay handoff, progress, thumbnail loading, local artwork recovery, all 100 thumbnail references, shelf rendering offline, queue-to-playlist shortcuts, waveform import, seek gestures and cancellation, two independent sample libraries, optional online matching and caching, ranked playback, queue shuffle, favourites, playback navigation, live search, ten-track queue previews and full queue paging, in-player grouping, a synthetic 50,000-song Sonos index, a simulated 85,000-track Plex index, source switching during playback, folder mapping, Plex sign-in responses, interruption and resume, chart caching, album selection, library browsing, playlist storage and editing, listening history, archive and date filters, and local chart matching. The loopback suite includes seasonal mix selection and batch queuing with simulated speaker responses. A separate socket test exercises the actual file relay including byte ranges, reconnects, concurrent requests and access controls. Each class runs separately because some tests install a process-wide URL handler factory.
 
-The APK was built using build-local.sh and checked with apksigner and zipalign. The UI was rendered under Android 15 Robolectric with simulated rooms. The Android integration tests ran in a standalone Robolectric harness. The Gradle route is provided for development and was not used to build this release. Real Android capture, firmware compatibility, sound, latency and long-session reliability still require a phone and Sonos hardware.
+The APK was built using build-local.sh and checked with apksigner and zipalign. The UI was rendered under Android 15 Robolectric with simulated rooms. The Android integration tests ran in a standalone Robolectric harness. The Gradle route is provided for development and was not used to build this release. Live Plex sign-in, TLS, device key storage, NAS access, Android capture, firmware compatibility, sound, latency and long-session reliability still need testing on real equipment.
 
 ## Implementation references
 

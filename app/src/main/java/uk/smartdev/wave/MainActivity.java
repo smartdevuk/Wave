@@ -35,6 +35,7 @@ public final class MainActivity extends Activity {
     private PodcastScreen podcasts;
     private SonosScreen sonos;
     private MusicScreen music;
+    private LibrarySettings librarySettings;
     private LinearLayout phoneToggle;
     private TextView phoneText;
     private Icon phoneIcon;
@@ -679,6 +680,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy(){
         if(podcasts!=null)podcasts.destroy();
+        if(librarySettings!=null)librarySettings.close();
         if(music!=null) music.destroy();
         main.removeCallbacksAndMessages(null);
         super.onDestroy();
@@ -746,12 +748,32 @@ public final class MainActivity extends Activity {
         if(live!=null)live.analyse=on;
         monitor.invalidate();
     }
+    void librarySettings(){
+        if(librarySettings==null)librarySettings=new LibrarySettings(this);
+        librarySettings.show();
+    }
+    PlexConfig activePlex(){return music==null?null:music.config;}
+    // Rebuild the browser alone. The room, player, queue, history and monitoring service stay live.
+    boolean selectLibrary(PlexConfig next,boolean forget){
+        if(music!=null && music.changing){
+            music.tell("Finish adding the current selection, then switch libraries.");return false;
+        }
+        if(next==null)PlexConfig.disable(house.prefs,forget);
+        else next.use(house.prefs);
+        if(music!=null)music.destroy();
+        panels[3].removeAllViews();offsets[3]=0;
+        music=new MusicScreen(this,panels[3]);
+        if(visible && tab==3){scrollTop();music.show();}
+        else if(visible)music.warm();
+        Artwork.refresh(this,true);
+        return true;
+    }
     LibraryIndex musicIndex(){return music==null?null:music.index;}
     void waveformChanged(){if(sonos!=null)sonos.waveformChanged();}
     void albumArtwork(){
         boolean on=Artwork.onlineEnabled(house.prefs);
         new AlertDialog.Builder(this).setTitle("Online album artwork")
-            .setMessage("Wave uses your Sonos artwork first. The top 100 includes backup covers that work offline.\n\nFor other missing covers on screen, Wave can send artist and album names to MusicBrainz and fetch images from the Cover Art Archive. If a built-in cover is unavailable, Wave can request it from Deezer or Spotify by image ID.\n\nImages are cached on this phone. Your music files stay unchanged.")
+            .setMessage("Wave uses artwork from your selected library first. The top 100 includes backup covers that work offline.\n\nFor other missing covers on screen, Wave can send artist and album names to MusicBrainz and fetch images from the Cover Art Archive. If a built-in cover is unavailable, Wave can request it from Deezer or Spotify by image ID.\n\nImages are cached on this phone. Your music files stay unchanged.")
             .setPositiveButton(on?"Turn off":"Turn on",(d,i)->{
                 house.prefs.edit().putBoolean(Artwork.ONLINE,!on).apply();
                 Artwork.refresh(this,true);
@@ -762,7 +784,7 @@ public final class MainActivity extends Activity {
             "Auto-mute phone   ·   "+(StreamControls.autoMute(this)?"On":"Off"),
             "Visualiser   ·   "+(monitor.spectrum?"Spectrum":"Waveform"), "Add Quick Settings tile",
             "Online album artwork   ·   "+(Artwork.onlineEnabled(house.prefs)?"On":"Off"),
-            "Sonos waveforms"};
+            "Sonos waveforms","Music source   ·   "+(PlexConfig.enabled(house.prefs)?"Plex":"Sonos")};
         new AlertDialog.Builder(this).setTitle("Settings & help").setItems(menu,(d,which)->{
             switch(which) {
                 case 0: manual(); break;
@@ -780,6 +802,7 @@ public final class MainActivity extends Activity {
                 case 8: addTile();break;
                 case 9: albumArtwork();break;
                 case 10: new WaveformSettings(this).show();break;
+                case 11: librarySettings();break;
                 case 2: info("Using Wave","Tap the room below Phone audio to choose a group. Tap the bookmark by Rooms for presets and the speaker icon for mute. Tap the graph to switch visualiser.\n\nTap + to group another room with Main. Tap a tick to remove it. Changes also apply in Sonos and stay in place after streaming stops. Stereo pairs and surrounds stay together.\n\nStart streaming replaces the group's current source. Open your music or podcast app and press play. Allow a few seconds for buffering. The phone may play locally too. Tap Mute phone to silence phone media separately. On some devices this may also silence capture.\n\nIf the waveform stays flat, try another audio app. Apps can prevent Android from sharing their audio."); break;
                 case 3:
                     new AlertDialog.Builder(this).setTitle("Audio permissions")
@@ -798,8 +821,8 @@ public final class MainActivity extends Activity {
                     }
                     break;
                 case 4:
-                    new AlertDialog.Builder(this).setTitle("Wave 2.6.0")
-                            .setMessage("Phone audio, Sonos controls, podcasts and your Sonos music library. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nWave is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
+                    new AlertDialog.Builder(this).setTitle("Wave 2.7.0")
+                            .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nWave is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();
                     break;
