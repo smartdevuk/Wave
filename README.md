@@ -1,5 +1,7 @@
 # SoYes for Android
 
+[SoYes website](https://soyes.app/) · [Screenshots](https://soyes.app/#screenshots) · [All downloads](https://soyes.app/#downloads)
+
 **Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
 **[Download SoYes 3.0.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/SoYes-3.0.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
