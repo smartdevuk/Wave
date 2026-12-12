@@ -1,0 +1,147 @@
+# Wave 2.3.0 guide
+
+[Download the Android app](downloads/Wave-2.3.0.apk?raw=1) · [Watch the walkthrough](media/demo.mp4) · [Back to the project](README.md)
+
+**Updating from an earlier Wave build** — Open the APK and choose Update. Versions 1.0 through 2.3 use the same application ID and signing certificate. Keep the existing installation to retain local playlists, listening history, subscriptions and downloads. To bring subscriptions from a separate podcast app, export OPML there and import it in Wave.
+
+## First listen
+
+1. Connect to the same trusted home Wi-Fi as the speakers. Start with a single room at a low volume. Wave discovers the rooms automatically. If discovery fails, choose **Enter speaker IP** and supply the private IPv4 address of one player.
+2. Tap the destination below **Phone audio** to choose a room or an existing Sonos group. **Main** is the room that receives the stream. Tap **+** to add a room or the tick to remove one. Grouping takes effect immediately, including in the Sonos app. Groups stay together when you stop.
+3. Choose **Start streaming**. This replaces playback on the selected group. Approve Android audio and sharing prompts. Choose the entire screen if offered. Notification permission gives you a Stop control while another app is open.
+4. Open your usual player and press play. Wait a few seconds. If the phone also plays, tap **Mute phone** beside the destination or in the stream notification. Check the Wave meter. This changes phone media volume independently of the room. Tap **Unmute phone** to restore. Automatic phone muting is off by default.
+5. Change room levels with their sliders. **Group volume** appears for two or more rooms. Tap **Stop streaming** or use the notification to end capture. Stop first to switch the main room. Only the non-main rooms can be removed while live.
+
+A stereo pair or a Beam with bonded surrounds is a single Sonos room. Wave leaves those bonds intact. If another room leads a different multi-room group, select that group and remove its other rooms before adding its main room here. Speakers must be in the same household and compatible Sonos system to group together.
+
+## Stream shortcuts
+
+* Tap the bookmark beside **Rooms** to save the current group with a name, apply a preset, or restore a previous selection when available. Presets store the main room and membership only. Wave checks availability first. If a room goes offline during a change, refresh and check membership.
+* Tap a room’s speaker icon to mute it. During a stream the phone volume keys control the selected group with Wave open. You can also control a podcast sent directly to a room. Android may give the keys to another app in the background. A short message names the target and its percentage when Wave handles the buttons. The active notification shows the level even when Android limits pop-ups. Allow notifications for Wave.
+* Tap the graph to switch between the waveform and frequency spectrum. Tap the signal bars for the speaker response time. This measures control requests. Audio buffering adds a separate delay.
+* The sliders icon opens **Settings & help**. **Auto-mute phone** waits for a live stream with an audio signal, then tries to mute phone media. Wave releases that mute on stop or if capture immediately goes silent. Check this behaviour on your device. **Add Quick Settings tile** adds a shortcut to start and stop a stream. Allow sharing when Android asks.
+* The clock offers 15, 30, 45 or 60 minutes. Check the target at the top of the dialog. The timer can end a phone stream, pause Wave’s podcast player or set a timer on the speaker. A separate source app may keep playing on the phone after streaming stops.
+
+## Sonos
+
+Starting a song, quick mix, playlist or direct Sonos podcast opens **Sonos** after the speaker accepts playback. Android Back returns you to where you started. Adding to the queue leaves the screen in place.
+
+Tap **Rooms** beside the volume control to add or remove rooms and adjust group or room levels without leaving the player. Use the room name above the artwork to switch destinations. On a queue, the player shows nearby songs and highlights the current one. Tap a track to jump, use the previous or next button, or open **View all**. For a long queue, tap the page range to jump to a particular number. You can move and remove tracks. Clearing the queue requires confirmation. Wave rechecks the queue before edits.
+
+When a Wave podcast is playing on Sonos, the episode controls use Wave’s podcast queue. Sonos plays one episode URL at a time. Advance manually to avoid taking the speaker back if the source changes.
+
+**Favourites** and **Radio stations** show saved entries that the system exposes locally. Podcast favourites open the list of episodes with the room selected. Wave first checks your subscriptions, then the feed saved on the speaker. If neither is available it can search Apple Podcasts UK by show name. Multiple matches give you a choice. A shortcut with incomplete information has a **Find episodes** option in its menu. Private catalogues, account checks and service-exclusive shows can still require the original app. **Sound settings** provides per-room bass, treble and loudness. A compatible Beam can also offer **Night mode**, **Speech enhancement** and **Switch to TV**. Availability depends on the model and firmware.
+
+## Podcasts
+
+Search by show name, paste an RSS or Atom feed link, or choose **Import subscriptions**. The menu offers OPML import and export. OPML transfers subscriptions only. Listening history, bookmarks and downloads stay on the device. Keep exported files private if feeds use access tokens.
+
+Each episode can have its own cover. The episode list, Up next, Downloads, details and player use publisher images with the show cover or an icon as fallback. Tap a thumbnail to play and the title for notes. Refresh a show to pick up new artwork from the publisher. Thumbnails load as you scroll and are cached in memory.
+
+Starting a phone episode opens **Now playing** with the seek bar, skip, previous, next and playback speed controls. Tap **Up next** to choose a queued episode or **Recent** to go back to one you played this session. Previous puts the interrupted episode back in the queue. Android Back returns to browsing. The media notification reopens the player.
+
+Tap the output name under an episode to choose how to listen.
+
+* **This phone** uses Wave’s player with background playback, speed control, bookmarks, skip buttons, chapters when supplied and a play queue. **Up next** takes priority over automatic continuation. The podcast options menu includes Wi-Fi-only downloads, automatic continuation to a newer episode and stop after this episode.
+* **A Sonos room** asks the speaker to fetch a single episode directly at normal speed. This works without Android audio sharing. Wave follows up to 20 redirects and supplies the resolved address. A remote control notification shows the room and level. Position is synced when the speaker reports progress. Some feeds do not support seeking.
+* **Play via local relay** in the episode menu uses a saved download or prepares a temporary copy of up to 768 MB. Wave also tries this automatically when a direct link fails to open. It serves just this episode to the selected speaker through a random local HTTP endpoint. This can take longer to start. Keep the phone connected to the same Wi-Fi. The original audio format must still be playable on the speaker. There is no phone audio output or screen capture in this mode. The service removes the temporary copy and closes the endpoint on stop. Use Stop in the notification to end playback.
+* **Through Wave** uses the phone player and streams its output. Start sharing on Stream before choosing this option. Use it for speed adjustment or for formats that the phone can decode but Sonos cannot. This mode can also play locally. Tap **Mute phone** on Stream if required.
+
+A direct transfer shares the resolved episode URL, including any embedded tokens, with the speaker. For a private feed, select the local relay in the episode menu to keep the original link on your phone. Show searches contact Apple Podcasts UK. Feeds, media and artwork come from their publishers or services. The local podcast database holds subscriptions, history and bookmarks. Downloads are stored in app storage and are deleted when you uninstall Wave.
+
+## Music
+
+Wave browses the library that your speakers have already indexed. Set up or update your network music share in Sonos first if the index is empty. No Plex account or server connection is required. Wave never asks for your NAS password.
+
+### Search and large libraries
+
+Tap the magnifier and type a few letters. **All** looks across artists, tracks and albums. A query can combine part of a title and an artist. Narrow the results with a filter, or swipe the filter row for more categories. Hold a track or album, or tap **+**, to add it to a playlist.
+
+The first visit starts a background index of tracks, artists and albums. Wave can reuse a recent, complete 2.2 chart cache after checking it against the speaker. The first scan of a large collection can take several minutes. Continue listening or switch tabs while results fill in. On later launches Wave checks the speaker and can resume at the last saved page. Indexing can pause if Android stops the app. The index stays in Wave’s private storage and contains metadata, paths and artwork references. It does not copy the music itself.
+
+Search uses this index on the phone. While it is incomplete, Wave may also send the query directly to the selected speaker. Extra categories such as genres and imported playlists use the speaker. Chart comparisons stay on the phone. No library search text, file paths or listening history go to a chart provider.
+
+**Album picks** randomly selects up to eight matching albums from a [snapshot of the 100 most-streamed Spotify releases worldwide](app/src/main/assets/charts/ALBUMS.md). Wave uses the artist and album tags and groups alternate editions. If your collection has fewer than eight matches, the shelf is shorter. Use shuffle beside that heading for a fresh selection. The complete library stays available under **Browse library**.
+
+### Quick play
+
+Tap **Indie**, **Rock**, **Pop**, **Classical** or **UK indie** for a shuffled selection of up to 24 songs. **Any genre** samples the full library. **Christmas** appears in December and **Summer** from June through August, using the phone’s date. Hold any of these controls to see the selection first. Use **+** on that screen to save all the tracks.
+
+Wave samples the Sonos index and rotates artists. It uses genre tags, artist names and seasonal words in track or album titles. UK indie includes a built-in selection of British indie artists. Inconsistent tags and very large libraries can lead to a short mix or missing songs.
+
+### Playlists
+
+* The first two playlists appear near the top. Select **Show all** for more. Tap the play triangle for the original order, shuffle for a fresh order, or the name to open it. Tap a song in a Wave playlist to play from that point.
+* Hold a track or album in the library to add it. You can also use the track menu or the **+** on an album. Create a playlist from the chooser or with **+** next to Playlists. Open a playlist and use **+** to browse, tap several songs and finish with **Done**. Adding the same file twice leaves one copy.
+* In a Wave playlist, use **…** beside a song to move it, copy it to another playlist or remove it. The top menu lets you rename or delete the list. Wave stores these playlists on this phone. Uninstalling Wave or clearing its data removes them.
+* Existing Sonos playlists are labelled separately. Open one and tap a song to play from there, or hold its shortcut to copy its tracks into a Wave playlist. Editing a copy leaves the original intact.
+* Mixes and Wave playlists append the requested tracks to the current Sonos queue and jump to the first new track. Wave sets normal play mode and shuffles a copy of the list when requested. Older items remain in the queue. If interrupted, check the queue before trying again, as a speaker may have accepted some tracks already.
+
+### Most played and UK hits
+
+**Most played** is a personal ranking for the last 30 days, last 365 days or all time since tracking started. History is enabled by default. Wave monitors one room or group at a time, starting with the latest library queue launched through Wave. It counts a local Sonos file after 30 seconds of observed playback or halfway through a shorter track. Podcasts, TV, app mirroring and streaming services are excluded. Plays from before this update cannot be recovered. Loss of Wi-Fi, phone power saving or an extended pause can interrupt counting.
+
+Use **History** to turn counting off or erase plays. The **Stop counting** notification action ends observation for the current session while leaving playback alone. Artist, title, album, artwork reference, file location and listening times stay on the phone.
+
+**UK hits** looks for playable copies in your own Sonos index. Choose a decade from the 1950s to the 2020s, all eras, or the current UK chart. Wave compares artists and titles locally, allowing for common credit and remaster variations. You may see fewer results where tags or versions differ. Results appear progressively. Cancel stops the current comparison and lets the shared library index keep working. **Chart info → Refresh matches** forces a full rebuild if a normal refresh misses recent edits.
+
+* Decades use the first UK Top 10 appearance, which may differ from the original release date. Wave scores each hit by peak position and weeks in the Top 10. The offline catalogue covers 9,189 entries from November 1952 to 3 December 2026, with partial coverage for 2026. See the [method, sources and CC BY-SA 4.0 data attribution](app/src/main/assets/charts/SOURCES.md) and [rebuild script](tools/build_hits.py).
+* **UK now** fetches the public [Apple Music UK Top 100](https://rss.marketingtools.apple.com/api/v2/gb/music/most-played/100/songs.json) when requested. The one-year and five-year options filter this list by reported release date. Wave reuses the response for up to four hours. If the feed is unavailable it can show a dated copy less than seven days old. Wave sends no library data or history to Apple. No account is required.
+* Use **See all** to view up to 100 matches, start from a song or save the results to a playlist. The shuffle button beside **See all** plays a random ordering.
+
+### Browse
+
+Swipe across **Album picks**, refresh the selection with the shuffle icon or search a category. Browse artists, albums, tracks, genres, imported playlists, album artists, Sonos playlists and folders. Tap the page range to jump through a long list. An album track’s menu can start the album from there. **Add to queue** leaves the current track playing. The room picker and **Now playing** open the same controls used elsewhere in Wave.
+
+## Testing on your phone
+
+* With a stream running, pause the player and tap the sliders icon at top right, then **Play test chime**. Listen for three quiet notes. This uses normal, capturable Android media playback and exercises the same path as music. It does not bypass capture permissions.
+* **Live** means the speaker is receiving stream bytes. It cannot confirm audible playback. The moving bars measure captured PCM. The static ribbon while idle is decorative. A flat meter while playing may mean that the source app blocks capture, is in another user profile, or uses an ineligible audio type. Try the chime or another app.
+* A moving meter but no speaker audio suggests a network, buffering or Sonos issue. Check **Connection details** for sent bytes, room addresses and status. Check the room is unmuted. Test a single speaker before grouping. If discovery fails, verify the private speaker IP, the Wi-Fi network, any guest isolation, VPN routing and the Sonos UPnP setting under Account → Privacy & Security → Connection Security. No internet port forwarding is needed.
+* Test switching to a different app, locking the phone and resuming. If HyperOS stops Wave in the background, review Wave's battery restrictions. If Android revokes sharing, approve another session. A change to a different phone IP requires a fresh start. The app cannot silently reuse capture permission.
+* If the Beam switches to TV, Wave checks for the changed source and ends the stream. Stopping does not restore the previous queue or TV input. Use Wave's Stop control to end the session intentionally. An interruption with the same Wave URI may trigger a retry.
+
+## Data and device access
+
+Android requires RECORD_AUDIO and a MediaProjection grant for playback capture. Wave uses AudioPlaybackCaptureConfiguration for media, games and eligible unclassified playback in your profile. All eligible apps may be mixed together. It never opens the physical microphone or creates a screen recording or virtual display. The foreground service uses a notification, CPU wake lock and Wi-Fi lock during sharing. Android and device-specific policies can interrupt a session.
+
+Wave encodes stereo PCM at 44.1 kHz into a continuous 192 kbps MP3 stream. The phone serves it via local HTTP with a fresh random endpoint per session, restricted to the main speaker IP. A bounded memory buffer keeps approximately two seconds, with about half a second of recent frames available to a reconnecting client. Speakers may add their own buffering. Wave saves no recordings of phone audio and uses no analytics or cloud relay. Local HTTP and UPnP are unencrypted. Use a trusted network. The last speaker address, destination ID and permission hints are kept locally.
+
+The app uses Wi-Fi or Ethernet with a private IPv4 address. Discovery sends SSDP requests and uses the first working Sonos household's topology. The app polls while visible and validates the destination again at playback. A stream monitor attempts up to three resumes over roughly 48 seconds of disconnection, only while the current source still matches the session. A brief drop may also recover via a fresh HTTP request. Reconnection is not guaranteed. Android does not grant an ordinary app exclusive access to output or access to protected media.
+
+## Building
+
+For the tested command-line route, have JDK 21, Android SDK Platform 35, Build Tools 35.0.0 and zip on a Linux machine. Set ANDROID_HOME to the SDK directory, or provide ANDROID_JAR and BUILD_TOOLS directly. The command-line build uses the included encoder and no network dependencies.
+
+```sh
+./build-local.sh
+```
+
+The result is out/Wave.apk. The script creates a personal test key in ~/.android/wave-test.p12 on the first run, unless WAVE_KEY is an absolute path to an existing personal key. Test keystores use the standard Android test password. Protect the key file and never commit it. An update must use the same signing key as the installed app. A different key requires uninstalling the old build. Increase the version code and name in both app/build.gradle and build-local.sh for a new release.
+
+The project also includes Android Studio Gradle files for AGP 8.7.3 and Gradle 8.9. Use a local Gradle installation. Android Studio's debug key is independent of the personal APK signature.
+
+## Verification
+
+```sh
+./tests/test-all.sh
+gradle :app:testDebugUnitTest
+```
+
+The first command needs JDK 17 or 21, Python 3 and FFmpeg. It exercises loopback Sonos SOAP, discovery-response filtering, malformed XML, group changes, streaming HTTP, listener isolation, reconnects and MP3 decoding. The Android 15 Robolectric tests use simulated services, Wi-Fi and HTTP responses. They cover membership, named volume feedback, phone mute recovery, Wi-Fi recovery, stream retries, TV takeover, queue editing, EQ, timers, spectrum, podcast storage, nine-hop redirect handling, rejected direct playback, relay handoff, progress, thumbnail loading, favourites, playback navigation, live search, queue paging, in-player grouping, a synthetic 50,000-song index, interruption and resume, chart caching, album selection, library browsing, playlist storage and editing, listening history, archive and date filters, and local chart matching. The loopback suite includes seasonal mix selection and batch queuing with simulated speaker responses. A separate socket test exercises the actual file relay including byte ranges, reconnects, concurrent requests and access controls. Each class runs separately because some tests install a process-wide URL handler factory.
+
+The APK was built using build-local.sh and checked with apksigner and zipalign. The UI was rendered under Android 15 Robolectric with simulated rooms. The Android integration tests ran in a standalone Robolectric harness. The Gradle route is provided for development and was not used to build this release. Real Android capture, firmware compatibility, sound, latency and long-session reliability still require a phone and Sonos hardware.
+
+## Implementation references
+
+* [Android playback capture](https://developer.android.com/media/platform/av-capture) and [media projection](https://developer.android.com/media/grow/media-projection)
+* [Sonos supported audio formats](https://docs.sonos.com/docs/supported-audio-formats) and [Sonos connection security](https://support.sonos.com/en-us/article/adjust-connection-security-settings). Sonos describes UPnP as an unsupported integration, so firmware compatibility can change.
+* [SoCo transport and grouping](https://soco.readthedocs.io/en/latest/_modules/soco/core.html) and [group levels](https://soco.readthedocs.io/en/latest/_modules/soco/groups.html)
+* [Sonos UPnP service documentation](https://sonos.svrooij.io/services/zone-group-topology) and [group volume actions](https://sonos.svrooij.io/services/group-rendering-control)
+* [Sonos music library access](https://soco.readthedocs.io/en/v0.21/_modules/soco/music_library.html)
+* [Android foreground services](https://developer.android.com/develop/background-work/services/fgs/service-types) and [background toast limits](https://developer.android.com/reference/android/widget/Toast.html)
+* [Quick Settings tiles](https://developer.android.com/develop/ui/views/quicksettings-tiles)
+* [Transport actions](https://sonos.svrooij.io/services/av-transport) and [room sound controls](https://sonos.svrooij.io/services/rendering-control)
+* [Podcast player feature reference](https://github.com/smartdevuk/android-podcast-player)
+
+Wave includes the Java LAME port Jump3r 1.0.5 under LGPL 2.1 or later. See [the source and relinking notes](third-party/README.md). Keep the matching source archive with any distributed APK. Wave is not affiliated with Sonos.

@@ -1,0 +1,32 @@
+Wave uses Jump3r 1.0.5, the Java port of LAME, for MP3 encoding.
+The de.sciss.jump3r.mp3 and de.sciss.jump3r.mpg class files are unmodified.
+Wave omits the desktop front ends. The library is provided under the GNU
+Lesser General Public License version 2.1 or later, without warranty.
+See LGPL-2.1.txt for the licence. Source, per-file notices and rebuild
+instructions are included in the accompanying Wave project's third-party
+directory. Modification and relinking with a compatible replacement library
+and reverse engineering for debugging these modifications are permitted.
+
+Project https://git.iem.at/sciss/jump3r
+LAME https://lame.sourceforge.io/
+Contributors include The L.A.M.E. project, Ken Händel, Vadym Vikulin and
+Hanns Holger Rutz.
+
+Copyright (C) 1999-2010 The L.A.M.E. project
+Copyright (C) 1988, 1993 Ron Mayer
+Copyright (C) 1999 Albert L Faber
+Copyright (C) 1999-2000 Mark Taylor
+Copyright (C) 1999-2005 Takehiro Tominaga
+Copyright (C) 2000 Don Melton
+Copyright (C) 2000-2005 Gabriel Bouvigne
+Copyright (C) 2000-2005 Alexander Leidinger
+Copyright (C) 2000-2008 Robert Hegemann
+Copyright (C) 2001 David Robinson and Glen Sawyer
+Copyright (C) 2001 Jonathan Dee
+Copyright (C) 2001 John Dahlstrom
+Copyright (C) 2001-2002 Naoki Shibata
+Copyright (C) 2003 Olcios
+
+The FFT implementation credits Euler, Gauss, Hartley, Buneman, Mayer,
+Mather and Takehiro. ReplayGain credits David Robinson, Glen Sawyer,
+Frank Klemm and Marcel Muller.

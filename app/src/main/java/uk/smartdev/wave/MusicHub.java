@@ -1,0 +1,391 @@
+package uk.smartdev.wave;
+
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputFilter;
+import android.view.*;
+import android.view.inputmethod.EditorInfo;
+import android.widget.*;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+import uk.smartdev.wave.MusicCatalog.Entry;
+import uk.smartdev.wave.Sonos.Room;
+import uk.smartdev.wave.WaveLists.Listing;
+import static uk.smartdev.wave.Instruments.*;
+import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+
+/** Playlists and one-tap mixes for the selected household. */
+final class MusicHub {
+    final MainActivity a;
+    final MusicScreen screen;
+    final LinearLayout root;
+    final WaveLists lists;
+    final PlaylistScreen editor;
+    final MusicRanks ranks;
+    final Handler ui=new Handler(Looper.getMainLooper());
+    private final ExecutorService work=Executors.newFixedThreadPool(2);
+    private volatile boolean closed;
+    private int savedRequest;
+    private List<Entry> saved=Collections.emptyList();
+    private int savedTotal;
+    private String editing="",adding="";
+    private boolean expanded;
+    private volatile Job running;
+    private HorizontalScrollView shortcuts;
+    private int shortcutX;
+    private final class Job {
+        volatile boolean cancelled;
+        final String origin=screen.key();
+        AlertDialog dialog;
+        Future<?> task;
+        boolean active(){return !closed && !cancelled && running==this && !Thread.currentThread().isInterrupted();}
+        void cancel(){
+            cancelled=true;
+            if(task!=null)task.cancel(true);
+            if(dialog!=null)dialog.dismiss();
+            if(running==this){running=null;screen.changing=false;}
+        }
+        void finish(){
+            if(dialog!=null)dialog.dismiss();
+            if(running==this){running=null;screen.changing=false;}
+        }
+    }
+    MusicHub(MainActivity a,MusicScreen screen,LinearLayout root) {
+        this.a=a; this.screen=screen; this.root=root;
+        lists=WaveLists.get(a);
+        ranks=new MusicRanks(this);
+        editor=new PlaylistScreen(a,root,lists,new PlaylistScreen.Host(){
+            public void back(){closeEditor();}
+            public void play(List<Entry> songs,int start,boolean shuffle){playTracks(songs,start,shuffle);}
+            public void browse(){
+                adding=editing;editing="";
+                editor.hide();
+                screen.resetHome();
+            }
+            public void changed(){}
+            public void copy(Entry song){add(song);}
+        });
+    }
+    void hide(){
+        editor.hide();
+        if(running!=null && running.dialog!=null)running.dialog.dismiss();
+    }
+    void destroy(){
+        closed=true; savedRequest++;
+        if(running!=null)running.cancel();
+        ranks.destroy();editor.destroy();work.shutdownNow();ui.removeCallbacksAndMessages(null);
+    }
+    private boolean homeVisible(){return !closed && screen.visible && !custom() && !adding() && screen.isHome();}
+    void refresh(){
+        if(!editing.isEmpty())editor.refresh();
+        else if(homeVisible())ranks.refresh();
+    }
+    void changedRoom(){
+        if(running!=null)running.cancel();
+        savedRequest++;saved=Collections.emptyList();savedTotal=0;
+        ranks.changedRoom();
+    }
+    void readSaved(){
+        Room room=screen.leader(); int ticket=++savedRequest;
+        if(room==null || closed)return;
+        work.execute(()->{
+            try{
+                MusicCatalog.Page page=MusicCatalog.browse(room.ip,MusicCatalog.SAVED,0,4);
+                List<Entry> items=new ArrayList<>();
+                for(Entry e:page.items) if(e.folder && "playlist".equals(e.kind))items.add(e);
+                ui.post(()->{
+                    if(closed || ticket!=savedRequest)return;
+                    boolean changed=!saved.isEmpty() || !items.isEmpty();
+                    saved=items;savedTotal=page.total;
+                    if(changed && homeVisible())screen.redraw();
+                });
+            } catch(Exception ignored){ /* Saved queues are optional on older systems. */ }
+        });
+    }
+    void resetNavigation(){
+        editor.hide();editing=adding="";expanded=false;ranks.full=false;
+    }
+    boolean custom(){return !editing.isEmpty() || ranks.full;}
+    void drawCustom(){
+        if(!editing.isEmpty())editor.redraw();
+        else ranks.drawFull();
+    }
+    boolean back(){
+        if(!editing.isEmpty()){closeEditor();return true;}
+        if(ranks.full){ranks.full=false;screen.redraw();a.scrollTop();return true;}
+        if(adding() && screen.isHome()){finishAdding();return true;}
+        return false;
+    }
+    void home(){
+        quick();
+        playlistRows();
+        a.gap(root,20);
+        ranks.home();
+        a.gap(root,16);
+    }
+    private void quick(){
+        LinearLayout title=a.row();
+        TextView heading=a.title("Quick play",20);
+        a.button(heading,"How quick play works",v->a.info("Quick play","Tap an icon to shuffle up to 24 tracks. Hold it to preview the mix and save it to a playlist.\n\nWave uses genres, artists, album names and song titles in your library. Christmas appears in December and Summer from June to August."));
+        a.flex(title,heading,WRAP_CONTENT);
+        LinearLayout all=a.row();
+        a.add(all,screen.glyph("shuffle",PURPLE,16),20,20);a.gap(all,5);
+        all.addView(a.label("Any genre",14,PURPLE));
+        a.button(all,"Shuffle All songs",v->mix("All songs",false));
+        all.setOnLongClickListener(v->{mix("All songs",true);return true;});
+        a.add(title,all,WRAP_CONTENT,40);
+        a.add(root,title,MATCH_PARENT,40);a.gap(root,7);
+        int month=Calendar.getInstance().get(Calendar.MONTH)+1;
+        if(shortcuts!=null && shortcuts.getChildCount()!=0 && shortcuts.getWidth()>0)shortcutX=shortcuts.getScrollX();
+        HorizontalScrollView h=new HorizontalScrollView(a);shortcuts=h;h.setHorizontalScrollBarEnabled(false);
+        LinearLayout strip=a.row();
+        List<String> names=QuickMix.names(month);
+        names.remove("All songs");
+        int available=Math.min(610,a.getResources().getConfiguration().screenWidthDp)-36;
+        int width=Math.max(48,(available-3*(names.size()-1))/names.size());
+        int size=Math.min(59,width-5);
+        for(String name:names){
+            if(strip.getChildCount()>0)a.gap(strip,3);
+            LinearLayout tile=a.col();tile.setGravity(Gravity.CENTER_HORIZONTAL);
+            a.add(tile,new MixIcon(a,name),size,size);a.gap(tile,7);
+            TextView label=a.label(name,width<60?11:12,INK);
+            label.setMaxLines(1);label.setGravity(Gravity.CENTER);
+            label.setAutoSizeTextTypeUniformWithConfiguration(9,width<60?11:12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+            a.add(tile,label,MATCH_PARENT,20);
+            a.button(tile,"Shuffle "+name,v->mix(name,false));
+            tile.setOnLongClickListener(v->{mix(name,true);return true;});
+            a.add(strip,tile,width,WRAP_CONTENT);
+        }
+        h.addView(strip,new FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT));
+        a.add(root,h,MATCH_PARENT,WRAP_CONTENT);
+        if(shortcutX>0)h.post(()->{if(h==shortcuts)h.scrollTo(shortcutX,0);});
+        a.gap(root,14);
+    }
+    void playlistRows(){
+        List<Listing> all=lists.all();
+        LinearLayout header=a.row();
+        a.flex(header,a.title("Playlists",20),WRAP_CONTENT);
+        if(all.size()+saved.size()>2){
+            TextView more=a.label(expanded?"Less":"Show all",13,PURPLE);
+            a.pad(more,8,0,0);a.button(more,"Show "+(expanded?"fewer":"all")+" playlists",v->{expanded=!expanded;screen.redraw();});
+            a.add(header,more,WRAP_CONTENT,44);
+        }
+        screen.button(header,"plus","New playlist",()->create(null));
+        root.addView(header); a.gap(root,3);
+        LinearLayout card=a.col(); card.setBackground(a.box(PANEL,BORDER,16));root.addView(card);
+        if(all.isEmpty() && saved.isEmpty()){
+            LinearLayout row=a.row();a.pad(row,13,12,12);
+            a.add(row,screen.glyph("playlist",PURPLE,24),30,30); a.gap(row,10);
+            LinearLayout names=a.col();
+            names.addView(a.label("Create a playlist",15,INK));a.gap(names,3);
+            names.addView(a.text("Or hold any track or album to add it.",13,SUB,"sans-serif"));
+            a.flex(row,names,WRAP_CONTENT);a.add(row,screen.glyph("right",SUB,18),23,23);
+            a.button(row,"Create a playlist",v->create(null));
+            card.addView(row);return;
+        }
+        int count=0;
+        for(Listing l:all) {
+            if(!expanded && count>=2)break;
+            if(count++>0)a.divider(card);
+            String summary=l.tracks.isEmpty()?"Add tracks":l.tracks.size()+(l.tracks.size()==1?" track":" tracks");
+            Runnable open=()->openEditor(l.id);
+            playlist(card,l.name,summary,PlaylistScreen.cover(a,l.tracks,47),open,
+                    l.tracks.isEmpty()?null:()->playTracks(l.tracks,0,false),
+                    l.tracks.isEmpty()?null:()->playTracks(l.tracks,0,true),open);
+        }
+        for(Entry e:saved) {
+            if(!expanded && count>=2)break;
+            if(count++>0)a.divider(card);
+            playlist(card,e.title,"Sonos playlist",screen.coverFor(e),()->screen.enter(e),
+                    ()->playFolder(e,false),()->playFolder(e,true),()->add(e));
+        }
+        if(savedTotal>saved.size() && (expanded || all.size()+saved.size()<=2)){
+            a.divider(card);
+            TextView jump=a.label("All Sonos playlists",14,PURPLE);jump.setGravity(Gravity.CENTER);
+            a.button(jump,"All Sonos playlists",v->screen.category(6)); a.add(card,jump,MATCH_PARENT,46);
+        }
+    }
+    private void playlist(LinearLayout card,String title,String summary,View art,Runnable open,Runnable play,Runnable shuffle,Runnable hold){
+        LinearLayout row=a.row();a.pad(row,10,9,9);
+        LinearLayout tap=a.row();a.add(tap,art,47,47);a.gap(tap,11);
+        LinearLayout name=a.col();name.addView(screen.line(title,16,INK));a.gap(name,4);name.addView(screen.line(summary,13,SUB));
+        a.flex(tap,name,WRAP_CONTENT);a.flex(row,tap,WRAP_CONTENT);
+        a.button(tap,"Open playlist "+title,v->open.run());
+        tap.setOnLongClickListener(v->{hold.run();return true;});
+        if(play!=null){
+            screen.button(row,"shuffle","Shuffle "+title,shuffle);a.gap(row,4);
+            Icon triangle=new Icon(a,"play",DEEP,21);triangle.setBackground(a.touch(PURPLE,0,22));
+            a.button(triangle,"Play "+title+" from start",v->play.run());a.add(row,triangle,42,42);
+        }else screen.button(row,"right","Open "+title,open);
+        card.addView(row);
+    }
+    private void openEditor(String id){editing=id;adding="";editor.open(id);}
+    private void closeEditor(){
+        editor.hide(); editing="";
+        screen.resetHome();
+    }
+    boolean adding(){return !adding.isEmpty();}
+    boolean contains(Entry e){
+        Listing l=adding()?lists.find(adding):null;
+        if(l!=null && !e.folder)for(Entry t:l.tracks)if(t.uri.equals(e.uri))return true;
+        return false;
+    }
+    private void finishAdding(){
+        String id=adding;adding="";
+        if(lists.find(id)==null)screen.resetHome(); else openEditor(id);
+    }
+    void addBanner(){
+        Listing l=lists.find(adding);
+        if(l==null){adding="";return;}
+        LinearLayout bar=a.row();bar.setBackground(a.box(0xff2c203c,BORDER,12)); a.pad(bar,12,5,5);
+        LinearLayout names=a.col(); names.addView(screen.line("Adding to "+l.name,15,INK));a.gap(names,3);
+        names.addView(a.text("Tap a track or hold an album.",12,PASTEL,"sans-serif"));
+        a.flex(bar,names,WRAP_CONTENT);
+        TextView done=a.label("Done",15,PURPLE); done.setGravity(Gravity.CENTER); a.button(done,"Finish adding tracks",v->finishAdding());
+        a.add(bar,done,58,43);root.addView(bar);a.gap(root,14);
+    }
+    boolean canSave(Entry e){return e!=null && (e.playable || e.folder && ("album".equals(e.kind)||"playlist".equals(e.kind)));}
+    private void create(Consumer<String> then){
+        EditText name=new EditText(a);name.setHint("Playlist name"); name.setSingleLine(); name.setTextColor(INK);name.setHintTextColor(FAINT);
+        name.setImeOptions(EditorInfo.IME_ACTION_DONE);name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(WaveLists.NAME_LIMIT)});
+        LinearLayout body=a.col();a.pad(body,21,11,0);body.addView(name);
+        AlertDialog dialog=screen.dialog(new AlertDialog.Builder(a).setTitle("New playlist").setView(body)
+                .setNegativeButton("Cancel",null).setPositiveButton("Create",null));
+        View create=dialog.getButton(DialogInterface.BUTTON_POSITIVE);
+        create.setOnClickListener(v->{
+            try{
+                Listing l=lists.create(name.getText().toString());
+                dialog.dismiss();
+                if(then!=null)then.accept(l.id);
+                else openEditor(l.id);
+            } catch(IllegalArgumentException invalid){name.setError(invalid.getMessage());}
+            catch(android.database.SQLException failure){screen.tell("Couldn’t save a playlist on this phone.");}
+        });
+        name.setOnEditorActionListener((v,id,event)->{if(id==EditorInfo.IME_ACTION_DONE){create.performClick();return true;}return false;});
+        name.requestFocus();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+    }
+    private void chooseList(Consumer<String> next){
+        if(adding()){next.accept(adding);return;}
+        List<Listing> all=lists.all();
+        if(!editing.isEmpty())all.removeIf(item->item.id.equals(editing));
+        if(all.isEmpty()){create(next);return;}
+        String[] names=new String[all.size()+1];
+        for(int i=0;i<all.size();i++)names[i]=all.get(i).name;
+        names[all.size()]="+  New playlist";
+        screen.dialog(new AlertDialog.Builder(a).setTitle("Add to playlist").setItems(names,(d,i)->{
+            if(i==all.size())create(next);else next.accept(all.get(i).id);
+        }).setNegativeButton("Cancel",null));
+    }
+    void add(Entry entry){
+        if(!canSave(entry))return;
+        chooseList(id->{
+            if(!entry.folder){save(id,Collections.singletonList(entry));return;}
+            prepare("Reading "+entry.title,room->MusicBatch.expand(room,entry),tracks->save(id,tracks));
+        });
+    }
+    void saveAs(List<Entry> items){chooseList(id->save(id,items));}
+    private void save(String id,List<Entry> tracks){
+        Listing before=lists.find(id);
+        if(before==null){screen.tell("That playlist no longer exists.");return;}
+        work.execute(()->{
+            int count;
+            try {count=lists.add(id,tracks);}catch(RuntimeException failure){count=-1;}
+            final int result=count;
+            ui.post(()->{
+                if(closed)return;
+                screen.tell(result<0?"Couldn’t save these tracks.":result==0?"Already in "+before.name:
+                        "Added "+(result==1?"1 track":result+" tracks")+" to "+before.name);
+                if(screen.visible && (adding() || id.equals(editing) || homeVisible()))screen.redraw();
+            });
+        });
+    }
+    private boolean ready(){
+        if(screen.changing || running!=null){screen.tell("Wait for the current selection to finish.");return false;}
+        if(screen.leader()==null || !a.house.busy.isEmpty()){screen.tell("Select an available room first.");return false;}
+        return true;
+    }
+    private void mix(String name,boolean preview){
+        prepare("Mixing "+name,room->QuickMix.build(room,name,24),tracks->{
+            if(preview)ranks.preview(name,tracks);
+            else playTracks(tracks,0,false);
+        });
+    }
+    void playFolder(Entry entry,boolean shuffle){
+        prepare("Reading "+entry.title,room->MusicBatch.expand(room,entry),ts->playTracks(ts,0,shuffle));
+    }
+    void playFrom(Entry playlist,Entry song,int position){
+        prepare("Reading "+playlist.title,room->MusicBatch.expand(room,playlist),tracks->{
+            if(position<0 || position>=tracks.size() || !tracks.get(position).uri.equals(song.uri)){
+                screen.tell("The playlist changed. Open it again to choose a track.");
+            }else playTracks(tracks,position,false);
+        });
+    }
+    interface Read {List<Entry> read(Room room)throws IOException;}
+    private Job begin(String title){
+        Job job=new Job();running=job;screen.changing=true;
+        ui.postDelayed(()->{
+            if(running!=job || !screen.visible || closed || a.isFinishing())return;
+            job.dialog=screen.dialog(new AlertDialog.Builder(a).setTitle(title).setMessage("Preparing tracks…")
+                    .setNegativeButton("Cancel",(d,i)->job.cancel()).setOnCancelListener(d->job.cancel()));
+        },450);
+        return job;
+    }
+    private void prepare(String title,Read read,Consumer<List<Entry>> done){
+        if(!ready())return;
+        Room room=screen.leader();
+        Job job=begin(title);
+        job.task=work.submit(()->{
+            List<Entry> tracks=null;
+            try{tracks=read.read(room);}catch(Exception ignored){}
+            List<Entry> result=tracks;
+            ui.post(()->{
+                if(!job.active())return;
+                job.finish();
+                if(!screen.visible || !job.origin.equals(screen.key()))return;
+                if(result==null)screen.tell("Couldn’t read tracks from this room. Check your music library.");
+                else if(result.isEmpty())screen.tell("No matching tracks in your Sonos library.");
+                else done.accept(result);
+            });
+        });
+    }
+    void playTracks(List<Entry> songs,int start,boolean shuffle){
+        if(!ready() || songs.isEmpty() || start<0 || start>=songs.size())return;
+        Room room=screen.leader();
+        Job job=begin(shuffle?"Shuffling tracks":"Playing on "+room.name);
+        a.changingSource();
+        job.task=a.house.control.submit(()->{
+            String problem="";
+            try{
+                MusicBatch.play(room,songs,start,shuffle,new MusicBatch.Progress(){
+                    public boolean update(int n,int total){
+                        if(job.active())ui.post(()->{
+                            if(job.active() && job.dialog!=null)job.dialog.setMessage(n+" of "+total+" tracks queued");
+                        });
+                        return job.active();
+                    }
+                    public void started(){
+                        ui.post(()->{
+                            if(job.active() && job.origin.equals(screen.key())){
+                                MusicWatch.start(a,room);
+                                if(screen.visible)a.playbackStarted(true);
+                            }
+                        });
+                    }
+                });
+            }catch(MusicCatalog.Queued partial){problem=partial.getMessage();}
+            catch(Exception e){problem="Couldn’t start this selection. Check the room and Sonos queue.";}
+            final String error=problem;
+            ui.post(()->{
+                if(!job.active())return;
+                job.finish();
+                if(!job.origin.equals(screen.key()))return;
+                if(!error.isEmpty())screen.tell(error);
+            });
+        });
+    }
+}

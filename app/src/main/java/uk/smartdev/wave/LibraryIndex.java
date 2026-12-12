@@ -1,0 +1,422 @@
+package uk.smartdev.wave;
+
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.*;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import java.io.File;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.regex.Pattern;
+import java.util.zip.CRC32;
+import uk.smartdev.wave.MusicCatalog.Entry;
+import uk.smartdev.wave.MusicCatalog.Page;
+import uk.smartdev.wave.Sonos.Room;
+
+/**
+ * A resumable mirror of the speaker's music index. One writer, separate from
+ * transport controls, and concurrent local readers. All queries here are
+ * local. The UI may also ask Sonos for missing categories while this fills.
+ */
+final class LibraryIndex {
+    private static final int TRACK=0,ALBUM=1,ARTIST=2,STRIDE=100001,PAGE=100;
+    private static final String[] IDS={MusicCatalog.TRACKS,MusicCatalog.ALBUMS,MusicCatalog.ARTISTS};
+    private static final long DAY=86400000L;
+    private static final Pattern MARKS=Pattern.compile("\\p{M}+");
+    private static final Pattern SEPARATORS=Pattern.compile("[^\\p{L}\\p{N}]+");
+
+    static final class State {
+        final int scanned,total,albums,artists;
+        final boolean busy,complete,albumsComplete,artistsComplete,tracksComplete;
+        final String error;
+        final long version;
+        private final long[] epoch;
+        private final String ip;
+        private State(Part[] parts,String ip,boolean busy,String error,long version) {
+            scanned=parts[TRACK].done;total=Math.max(0,parts[TRACK].total);
+            albums=parts[ALBUM].done;artists=parts[ARTIST].done;
+            tracksComplete=parts[TRACK].ready();albumsComplete=parts[ALBUM].ready();
+            artistsComplete=parts[ARTIST].ready();
+            complete=tracksComplete && albumsComplete && artistsComplete;
+            epoch=new long[]{parts[TRACK].epoch,parts[ALBUM].epoch,parts[ARTIST].epoch};
+            this.ip=ip;this.busy=busy;this.error=error;this.version=version;
+        }
+        private State(State prior,long version){
+            scanned=prior.scanned;total=prior.total;albums=prior.albums;artists=prior.artists;
+            albumsComplete=prior.albumsComplete;artistsComplete=prior.artistsComplete;
+            tracksComplete=prior.tracksComplete;complete=prior.complete;
+            epoch=prior.epoch;ip=prior.ip;busy=true;error="";this.version=version;
+        }
+        private int count(int kind){return kind==TRACK?scanned:kind==ALBUM?albums:artists;}
+    }
+    private static final class Part {
+        int total=-1,done;
+        long head,epoch,stamp;
+        String update="",room="";
+        boolean ready(){return total>=0 && done==total;}
+        boolean failed;
+        int restarts;
+    }
+    private static Part[] empty(){return new Part[]{new Part(),new Part(),new Part()};}
+
+    private final Store store;
+    private final Context app;
+    private volatile SQLiteDatabase database;
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private final Runnable changed;
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private volatile State state=new State(empty(),"",false,"",0);
+    private volatile long token;
+    private volatile boolean closed;
+    private long version,lastCheck,lastNotice;
+    private String current="";
+    private Future<?> active;
+    interface Reader {Page browse(String ip,String id,int offset,int limit)throws IOException;}
+    private final Reader source;
+    LibraryIndex(Context c,Runnable changed) {this(c,changed,MusicCatalog::browse);}
+    LibraryIndex(Context c,Runnable changed,Reader source) {
+        this.source=source;
+        this.changed=changed;
+        app=c.getApplicationContext();store=new Store(app);
+    }
+    State state(){return state;}
+
+    synchronized void start(Room room,boolean force) {
+        if(closed)return;
+        String key=room==null || !Sonos.privateIp(room.ip)?"":room.id+"|"+room.ip;
+        long now=SystemClock.elapsedRealtime();
+        if(!force && key.equals(current) && (key.isEmpty() || state.busy ||
+                now-lastCheck<(state.complete?60000:10000)))return;
+        long ticket=++token;
+        if(active!=null)active.cancel(true);
+        if(!key.equals(current) || key.isEmpty())state=new State(empty(),key.isEmpty()?"":room.ip,!key.isEmpty(),"",++version);
+        else state=new State(state,++version);
+        current=key;lastCheck=now;lastNotice=0;
+        if(!key.isEmpty())active=worker.submit(()->scan(ticket,room,force));
+    }
+    synchronized void close() {
+        if(closed)return;
+        closed=true;++token;
+        if(active!=null)active.cancel(true);
+        main.removeCallbacksAndMessages(null);
+        worker.execute(()->{database=null;store.close();});
+        worker.shutdown();
+    }
+    private boolean active(long ticket){return !closed && token==ticket && !Thread.currentThread().isInterrupted();}
+    private synchronized void publish(long ticket,Part[] parts,String ip,boolean busy,String error) {
+        if(!active(ticket))return;
+        State before=state;
+        state=new State(parts,ip,busy,error,++version);
+        long now=SystemClock.elapsedRealtime();
+        if(!busy)lastCheck=now;
+        if(lastNotice==0 || now-lastNotice>=450 || !busy ||
+                state.albumsComplete!=before.albumsComplete || state.tracksComplete!=before.tracksComplete ||
+                state.artistsComplete!=before.artistsComplete) {
+            lastNotice=now;
+            if(changed!=null)main.post(()->{if(!closed && ticket==token)changed.run();});
+        }
+    }
+
+    // A screen refresh never clears usable rows merely because the room is
+    // offline. A previously unseen speaker must first pass the head check.
+    private void scan(long ticket,Room room,boolean force) {
+        Part[] visible=empty(),parts=empty();
+        String error="";
+        ChartMatch.Legacy legacy=null;
+        Page trackHead=null;
+        try {
+            SQLiteDatabase db=store.getWritableDatabase();
+            database=db;
+            File old=ChartMatch.legacyFile(app);
+            for(int k=0;k<3;k++) {
+                parts[k]=load(db,k);
+                if(room.id.equals(parts[k].room))visible[k]=parts[k];
+            }
+            publish(ticket,visible,room.ip,true,"");
+            // Interleave all three directories so typed tracks, artist folders
+            // and album art can appear before any one directory has finished.
+            boolean first=true;
+            while(active(ticket)) {
+                boolean more=false;
+                for(int k=0;k<3;k++){
+                    Part p=parts[k];
+                    if(p.failed || !first && p.ready())continue;
+                    if(!active(ticket))return;
+                    int start=first?0:p.done;
+                    try {
+                        Page page=k==TRACK && legacy!=null?legacy.page(start,PAGE):null;
+                        if(page==null)page=source.browse(room.ip,IDS[k],start,PAGE);
+                        if(!active(ticket))return;
+                        if(page.total>=STRIDE)throw new IOException("Too many entries.");
+                        if(start!=0 && (page.total!=p.total || !page.updateId.equals(p.update))) {
+                            if(p.restarts++>0)throw new IOException("Library changed.");
+                            page=source.browse(room.ip,IDS[k],0,PAGE);
+                            start=0;
+                            if(!active(ticket))return;
+                        }
+                        if(start==0){
+                            if(k==TRACK)trackHead=page;
+                            long stamp=System.currentTimeMillis(),head=fingerprint(page);
+                            boolean valid=!force && p.total==page.total && p.head==head &&
+                                    page.updateId.equals(p.update) && p.done>=page.items.size() &&
+                                    (!p.update.isEmpty() || stamp>=p.stamp && stamp-p.stamp<DAY);
+                            if(valid){
+                                if(!room.id.equals(p.room)) {
+                                    p.room=room.id;
+                                    db.execSQL("UPDATE parts SET room=? WHERE k=?",new Object[]{p.room,k});
+                                }
+                                visible[k]=p;
+                                publish(ticket,visible,room.ip,true,error);
+                                if(!p.ready())more=true;
+                                continue;
+                            }
+                            Part next=new Part();
+                            next.total=page.total;next.head=head;next.stamp=stamp;next.epoch=p.epoch+1;
+                            next.update=page.updateId;next.room=room.id;next.restarts=p.restarts;
+                            parts[k]=p=next;
+                        }
+                        if(page.total>=STRIDE || page.items.isEmpty() && p.done<p.total)
+                            throw new IOException("Incomplete library page.");
+                        savePage(db,k,p,page,room.ip);
+                        visible[k]=p;
+                        if(!p.ready())more=true;
+                        publish(ticket,visible,room.ip,true,error);
+                    } catch(InterruptedIOException interrupted){
+                        if(!active(ticket))return;
+                        p.failed=true;error="The speaker took too long. Refresh to resume.";
+                    } catch(IOException offline){
+                        p.failed=true;error="Couldn’t finish reading the music library. Refresh to resume.";
+                    }
+                }
+                if(!more)break;
+                if(first && !force && trackHead!=null && !parts[TRACK].ready() && active(ticket))
+                    legacy=ChartMatch.Legacy.open(old,room,trackHead);
+                first=false;
+            }
+            if(active(ticket) && visible[TRACK].ready() && old.exists())old.delete();
+        } catch(RuntimeException unavailable) {
+            error="Couldn’t update the music index. Check free space on this phone.";
+        } finally {
+            if(legacy!=null)legacy.close();
+            publish(ticket,visible,room.ip,false,error);
+        }
+    }
+    private static long fingerprint(Page first) {
+        CRC32 out=new CRC32();
+        for(Entry e:first.items){
+            // Ignore the coordinator address in artwork and folder URIs.
+            String[] fields={e.id,e.title,e.artist,e.album,e.folder?"":e.uri,e.genre,String.valueOf(e.year)};
+            for(String s:fields){out.update(s.getBytes(StandardCharsets.UTF_8));out.update(0);}
+        }
+        return out.getValue();
+    }
+    private static Part load(SQLiteDatabase db,int k){
+        Part p=new Part();
+        try(Cursor c=db.rawQuery("SELECT total,done,revision,head,stamp,room,epoch FROM parts WHERE k="+k,null)) {
+            if(c.moveToFirst()){
+                p.total=c.getInt(0);p.done=c.getInt(1);p.update=c.getString(2);p.head=c.getLong(3);
+                p.stamp=c.getLong(4);p.room=c.getString(5);p.epoch=c.getLong(6);
+            }
+        }
+        return p;
+    }
+    private static String fold(String raw) {
+        if(raw.isEmpty())return "";
+        String s=Normalizer.normalize(raw,Normalizer.Form.NFKD).toLowerCase(Locale.ROOT);
+        s=MARKS.matcher(s).replaceAll("").replace("'","").replace("’","").replace("&"," and ");
+        return SEPARATORS.matcher(s).replaceAll(" ").trim();
+    }
+    // A page and its resume offset are one transaction. No network call
+    // holds a database lock. Only the small names table is scanned as you type.
+    private static void savePage(SQLiteDatabase db,int k,Part p,Page page,String ip) {
+        int base=k*STRIDE;
+        db.beginTransactionNonExclusive();
+        try(SQLiteStatement name=db.compileStatement("INSERT INTO names VALUES(?,?,?,?,?,?,?)");
+            SQLiteStatement payload=db.compileStatement("INSERT INTO items VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+            if(p.done==0){
+                String where="n BETWEEN "+base+" AND "+(base+STRIDE-1);
+                db.delete("names",where,null);db.delete("items",where,null);
+            }
+            int index=base+p.done;
+            for(Entry e:page.items) {
+                if(Thread.currentThread().isInterrupted())throw new CancellationException();
+                int n=index++;
+                if(k==TRACK?e.folder || !e.playable:!e.folder)continue;
+                String t=fold(e.title),a=k==ARTIST?"":fold(e.artist);
+                String terms=t+" "+a+(k==TRACK?" "+fold(e.album):"");
+                name.bindLong(1,n);name.bindLong(2,p.epoch);
+                name.bindString(3,t);name.bindString(4,terms);
+                name.bindString(5,k==TRACK?ChartMatch.key(e.title,e.artist):"");
+                name.bindString(6,e.title);name.bindString(7,k==ALBUM?e.artist:"");
+                name.executeInsert();
+                payload.bindLong(1,n);payload.bindLong(2,p.epoch);payload.bindString(3,e.id);
+                payload.bindString(4,e.title);payload.bindString(5,e.artist);
+                payload.bindString(6,e.album);payload.bindString(7,e.art);payload.bindString(8,e.uri);
+                payload.bindString(9,e.kind);payload.bindLong(10,e.duration);payload.bindLong(11,e.track);
+                payload.bindString(12,e.meta);payload.bindString(13,e.genre);
+                payload.bindLong(14,e.year);payload.bindString(15,ip);payload.executeInsert();
+            }
+            db.execSQL("INSERT OR REPLACE INTO parts VALUES(?,?,?,?,?,?,?,?)",
+                    new Object[]{k,p.total,index-base,p.update,p.head,p.stamp,p.room,p.epoch});
+            db.setTransactionSuccessful();
+        } finally {db.endTransaction();}
+        p.done+=page.items.size();
+    }
+    private static final class Store extends SQLiteOpenHelper {
+        Store(Context c){super(c,"wave-library-index.db",null,1);setWriteAheadLoggingEnabled(true);}
+        @Override public void onCreate(SQLiteDatabase db) {
+            db.execSQL("CREATE TABLE parts(k INTEGER PRIMARY KEY,total INTEGER,done INTEGER,revision TEXT,head INTEGER,stamp INTEGER,room TEXT,epoch INTEGER)");
+            db.execSQL("CREATE TABLE names(n INTEGER PRIMARY KEY,epoch INTEGER,t TEXT,terms TEXT,chart TEXT,title TEXT,credit TEXT)");
+            db.execSQL("CREATE TABLE items(n INTEGER PRIMARY KEY,epoch INTEGER,identifier TEXT,title TEXT,artist TEXT,album TEXT,art TEXT,uri TEXT,kind TEXT,duration INTEGER,track INTEGER,meta TEXT,genre TEXT,year INTEGER,source TEXT)");
+        }
+        @Override public void onUpgrade(SQLiteDatabase db,int from,int to) {
+            db.execSQL("DROP TABLE IF EXISTS parts");db.execSQL("DROP TABLE IF EXISTS names");
+            db.execSQL("DROP TABLE IF EXISTS items");onCreate(db);
+        }
+    }
+
+    private boolean cancelled(){return closed || Thread.currentThread().isInterrupted();}
+    private static final class Result {
+        final int n,score;
+        Result(int n,int score){this.n=n;this.score=score;}
+    }
+    private static String range(State s,int k) {
+        int base=STRIDE*k;
+        return "n BETWEEN "+base+" AND "+(base+s.count(k)-1)+" AND epoch="+s.epoch[k];
+    }
+    /** Worker thread. Match accent-insensitive words, even across columns,
+     * and rank exact names, prefixes and word boundaries ahead of substrings. */
+    List<Entry> search(String query,String category,int limit) {
+        if(query==null || query.length()>160 || limit<1 || cancelled())return Collections.emptyList();
+        String q=fold(query);
+        if(q.isEmpty())return Collections.emptyList();
+        limit=Math.min(limit,200);
+        State s=state;
+        boolean all=category==null || category.isEmpty();
+        List<Result> results=new ArrayList<>();
+        try {
+            SQLiteDatabase db=database;if(db==null)return Collections.emptyList();
+            StringBuilder where=new StringBuilder();
+            ArrayList<String> params=new ArrayList<>(Arrays.asList(q,q," "+q,q));
+            for(String word:new LinkedHashSet<>(Arrays.asList(q.split(" ")))) {
+                where.append(" AND instr(terms,?)>0");params.add(word);
+            }
+            String[] bind=params.toArray(new String[0]);
+            for(int k:new int[]{ARTIST,TRACK,ALBUM}){
+                if(s.count(k)==0 || !all && !IDS[k].equals(category))continue;
+                if(cancelled())return Collections.emptyList();
+                String sql="SELECT n, CASE WHEN t=? THEN 0 WHEN instr(t,?)=1 THEN 1 "+
+                        "WHEN instr(' '||t,?)>0 THEN 2 WHEN instr(t,?)>0 THEN 3 ELSE 4 END AS score "+
+                        "FROM names WHERE "+range(s,k)+where+" ORDER BY score,length(t),n LIMIT "+limit;
+                try(Cursor c=db.rawQuery(sql,bind)) {
+                    int i=0;
+                    while(c.moveToNext()){
+                        int score=10*c.getInt(1)+(k==ARTIST?0:k==TRACK?1:2);
+                        // Include songs even with hundreds of matching artists.
+                        if(all && k!=TRACK && i>=3)score+=50;
+                        results.add(new Result(c.getInt(0),score));i++;
+                    }
+                }
+            }
+            results.sort(Comparator.comparingInt(r->r.score));
+            ArrayList<Integer> ids=new ArrayList<>();
+            for(Result r:results) {ids.add(r.n);if(ids.size()==limit)break;}
+            return entries(db,s,ids);
+        } catch(SQLiteException|IllegalStateException unavailable){return Collections.emptyList();}
+    }
+
+    List<Entry> albums(){return albums(null);}
+    List<Entry> albums(PopularAlbums filter) {
+        State s=state;
+        if(s.albums==0 || cancelled())return Collections.emptyList();
+        try {
+            SQLiteDatabase db=database;if(db==null)return Collections.emptyList();
+            List<Integer> ids=new ArrayList<>();
+            try(Cursor c=db.rawQuery("SELECT n,title,credit FROM names WHERE "+range(s,ALBUM),null)){
+                while(c.moveToNext()){
+                    if(cancelled())return Collections.emptyList();
+                    if(filter==null || filter.matches(c.getString(1),c.getString(2)))ids.add(c.getInt(0));
+                }
+            }
+            return entries(db,s,ids);
+        }catch(SQLiteException|IllegalStateException unavailable){return Collections.emptyList();}
+    }
+
+    private ChartMatch.Ranked ranking;
+    private int rankedRows;
+    private long rankedEpoch;
+    private String rankedIp="";
+    private final Object rankingLock=new Object();
+    /** Reuse the ranking map and only examine pages added since this period
+     * was last displayed. Switching periods reads the compact local keys. */
+    List<Entry> hits(List<ChartMatch.Song> songs,int limit) {
+        if(songs==null || songs.isEmpty() || limit<1 || cancelled())return Collections.emptyList();
+        synchronized(rankingLock) {
+            State s=state;
+            if(s.scanned==0 || cancelled())return Collections.emptyList();
+            limit=Math.min(100,limit);
+            try {
+                SQLiteDatabase db=database;if(db==null)return Collections.emptyList();
+                if(ranking==null || ranking.songs!=songs || ranking.limit!=limit ||
+                        rankedRows>s.scanned || rankedEpoch!=s.epoch[TRACK] || !rankedIp.equals(s.ip)) {
+                    ranking=new ChartMatch.Ranked(songs,limit);
+                    rankedRows=0;rankedEpoch=s.epoch[TRACK];rankedIp=s.ip;
+                }
+                if(rankedRows<s.scanned){
+                    TreeMap<Integer,Integer> ids=new TreeMap<>();
+                    try(Cursor c=db.rawQuery("SELECT n,chart,title FROM names WHERE "+range(s,TRACK)+" AND n>="+rankedRows,null)){
+                        while(c.moveToNext()){
+                            if(cancelled())return Collections.emptyList();
+                            Integer rank=ranking.rank(c.getString(1));
+                            if(rank==null || ids.size()>=limit && rank>ids.lastKey())continue;
+                            if(!ids.containsKey(rank) || ChartMatch.exact(songs.get(rank).title,c.getString(2)))
+                                ids.put(rank,c.getInt(0));
+                            if(ids.size()>limit)ids.pollLastEntry();
+                        }
+                    }
+                    List<Entry> selected=entries(db,s,new ArrayList<>(ids.values()));
+                    if(cancelled() || state.epoch[TRACK]!=s.epoch[TRACK])return Collections.emptyList();
+                    for(Entry e:selected) {
+                        Integer rank=ranking.rank(ChartMatch.key(e.title,e.artist));
+                        if(rank!=null)ranking.accept(rank,e);
+                    }
+                    rankedRows=s.scanned;
+                }
+                return ranking.results();
+            } catch(SQLiteException|IllegalStateException unavailable){return Collections.emptyList();}
+        }
+    }
+
+    // Hydrate only visible / matching entries, with their original DIDL and
+    // Sonos IDs. The same index can serve another coordinator after validating
+    // its first pages. In that case fetch artwork from the current speaker.
+    private List<Entry> entries(SQLiteDatabase db,State s,List<Integer> ids){
+        List<Entry> out=new ArrayList<>(ids.size());
+        for(int i=0;i<ids.size();i+=100){
+            if(cancelled())return Collections.emptyList();
+            List<Integer> batch=ids.subList(i,Math.min(i+100,ids.size()));
+            StringJoiner numbers=new StringJoiner(",");
+            for(int n:batch)numbers.add(Integer.toString(n));
+            Map<Integer,Entry> items=new HashMap<>();
+            try(Cursor c=db.rawQuery("SELECT * FROM items WHERE n IN ("+numbers+")",null)) {
+                while(c.moveToNext()){
+                    int n=c.getInt(0),kind=n/STRIDE;
+                    if(c.getLong(1)!=s.epoch[kind])continue;
+                    String art=c.getString(6),from="http://"+c.getString(14)+":1400/";
+                    if(art.startsWith(from))art="http://"+s.ip+":1400/"+art.substring(from.length());
+                    items.put(n,new Entry(c.getString(2),c.getString(3),c.getString(4),
+                            c.getString(5),art,c.getString(7),c.getString(8),kind!=TRACK,
+                            c.getInt(9),c.getInt(10),c.getString(11),c.getString(12),c.getInt(13)));
+                }
+            }
+            for(int n:batch){Entry item=items.get(n);if(item!=null)out.add(item);}
+        }
+        return out;
+    }
+}
