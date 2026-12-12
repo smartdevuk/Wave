@@ -26,6 +26,9 @@ final class PlexHttp {
     private final String base,token,clientId,peer;
     private final SSLSocketFactory tls;
 
+    static final class Unavailable extends IOException {
+        Unavailable(String message){super(message);}
+    }
     static final class AuthException extends IOException {
         AuthException(){super("Plex denied access. Check the server and sign in again.");}
     }
@@ -62,7 +65,7 @@ final class PlexHttp {
     /** No token accompanies a probe, even if one was supplied to the constructor. */
     String identity()throws IOException{
         String id=get("/identity").getAttribute("machineIdentifier");
-        if(!id.matches("[A-Za-z0-9._-]{1,180}"))throw new IOException("Couldn’t identify this Plex server.");
+        if(!id.matches("[A-Za-z0-9._-]{1,180}"))throw new Unavailable("Couldn’t identify this Plex server.");
         return id;
     }
     Element get(String path)throws IOException{
@@ -124,7 +127,7 @@ final class PlexHttp {
             http.setRequestMethod("GET");
             http.setRequestProperty("Accept",image?"image/*":"application/xml");
             http.setRequestProperty("X-Plex-Product","Wave");
-            http.setRequestProperty("X-Plex-Version","2.7.0");
+            http.setRequestProperty("X-Plex-Version","2.8.0");
             http.setRequestProperty("X-Plex-Platform","Android");
             http.setRequestProperty("X-Plex-Client-Identifier",clientId);
             if(start!=null)http.setRequestProperty(START,start);
@@ -132,10 +135,10 @@ final class PlexHttp {
             if(!probe && !token.isEmpty())http.setRequestProperty("X-Plex-Token",token);
             return receive(http,image?MAX_IMAGE:MAX_XML);
         }catch(AuthException | ReplyError known){throw known;}
-        catch(UnknownHostException unavailable){throw new IOException("Couldn’t resolve the secure local Plex address. Check your home network.");}
-        catch(SSLException secure){throw new IOException("Couldn’t verify the secure connection to Plex.");}
+        catch(UnknownHostException unavailable){throw new Unavailable("Couldn’t resolve the secure local Plex address. Check your home network.");}
+        catch(SSLException secure){throw new Unavailable("Couldn’t verify the secure connection to Plex.");}
         catch(InterruptedIOException timeout){check();throw new InterruptedIOException("Plex took too long to respond.");}
-        catch(IOException | RuntimeException failure){throw new IOException("Couldn’t reach Plex. Check the server and your home network.");}
+        catch(IOException | RuntimeException failure){throw new Unavailable("Couldn’t reach Plex. Check the server and your home network.");}
         finally{if(http!=null)http.disconnect();}
     }
 
@@ -144,7 +147,8 @@ final class PlexHttp {
     }
     private static byte[] receive(HttpURLConnection http,int limit)throws IOException{
         int code=http.getResponseCode();
-        if(code==401 || code==403)throw new AuthException();
+        if(code==401 || code==403 || code==498)throw new AuthException();
+        if(code>=500 || code==408 || code==429)throw new Unavailable("Plex is temporarily unavailable.");
         if(code>=300 && code<400)throw new ReplyError("Plex redirected the request. Check the server address.");
         if(code!=200)throw new ReplyError("Plex returned HTTP "+code+".");
         long length=http.getContentLengthLong();

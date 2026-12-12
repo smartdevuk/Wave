@@ -114,6 +114,14 @@ final class Artwork {
         }
     }
 
+    // Missing images from this outage should not have to wait out the
+    // negative cache. Keep working covers and other libraries untouched.
+    static void reconnected(MainActivity activity,PlexConfig config) {
+        String prefix=PlexConfig.ART+config.key+"/";
+        for(String url:failures.snapshot().keySet())if(url.startsWith(prefix))failures.remove(url);
+        refresh(activity,false);
+    }
+
     /** A failed or missing episode cover can use its show's artwork instead. */
     static void load(ImageView view,String url,String fallbackUrl,int sizeDp) {
         albums.remove(view);
@@ -407,7 +415,7 @@ final class Artwork {
             HttpURLConnection h=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);
             h.setConnectTimeout(4500); h.setReadTimeout(6500);
             h.setInstanceFollowRedirects(false); h.setUseCaches(false);
-            h.setRequestProperty("User-Agent","Wave/2.7 (Android podcast and Sonos player)");
+            h.setRequestProperty("User-Agent","Wave/2.8 (Android podcast and Sonos player)");
             h.setRequestProperty("Accept","image/*");
             try {
                 int response=h.getResponseCode();

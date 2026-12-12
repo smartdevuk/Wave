@@ -107,7 +107,7 @@ final class MusicHub {
                     if(closed || ticket!=savedRequest)return;
                     boolean changed=!saved.isEmpty() || !items.isEmpty();
                     saved=items;savedTotal=page.total;
-                    if(changed && homeVisible())screen.redraw();
+                    if(changed && homeVisible())screen.redrawPlaylists();
                 });
             } catch(Exception ignored){ /* Saved queues are optional on older systems. */ }
         });

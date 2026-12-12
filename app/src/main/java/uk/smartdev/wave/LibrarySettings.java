@@ -80,7 +80,11 @@ final class LibrarySettings {
             a.gap(b,10);
             String count=s.total>0?String.format(Locale.UK,"%,d of %,d tracks indexed",s.scanned-s.unmapped,s.total):"";
             if(s.unmapped>0)count+=String.format(Locale.UK,"\n%,d unavailable · Check folder paths",s.unmapped);
-            if(!s.error.isEmpty())count+=(count.isEmpty()?"":"\n")+s.error;
+            PlexConfig current=a.activePlex();
+            String detail=current!=null && !current.status().isEmpty()?current.detail():s.error;
+            if(!detail.isEmpty())count+=(count.isEmpty()?"":"\n")+detail;
+            if(saved.canRenew() && (current==null || !current.needsSignIn()))
+                count+=(count.isEmpty()?"":"\n")+"Automatic renewal on";
             if(!count.isEmpty())b.addView(a.text(count,13,PASTEL,"sans-serif"));
         }
         AlertDialog.Builder builder=new AlertDialog.Builder(a).setTitle("Music source")
@@ -90,13 +94,19 @@ final class LibrarySettings {
     }
     private void manage(PlexConfig saved){
         boolean active=PlexConfig.enabled(prefs);
-        String[] actions=active?new String[]{"Library and folders","Refresh Plex index","Reconnect or change server","Forget server"}:
-                new String[]{"Library and folders","Reconnect or change server","Forget server"};
+        String login=saved.canRenew()?"Sign in again":"Enable automatic renewal";
+        List<String> options=new ArrayList<>();
+        if(active && (!saved.canRenew() || a.activePlex()!=null && a.activePlex().needsSignIn()))options.add(login);
+        options.add("Library and folders");
+        if(active)options.add("Refresh Plex index");
+        options.add("Reconnect or change server");options.add("Forget server");
+        String[] actions=options.toArray(new String[0]);
         display(new AlertDialog.Builder(a).setTitle(saved.server+" · "+saved.name)
             .setItems(actions,(d,i)->{
+                if(actions[i].equals(login)){signIn(saved);return;}
                 switch(actions[i]){
                     case "Library and folders":
-                        connect(saved.base,saved.server,saved.machine,saved::accessToken);break;
+                        connect(saved.base,saved.server,saved.machine,PlexConfig.clientId(prefs),saved::accessToken,saved::renewalKey);break;
                     case "Refresh Plex index":
                         if(a.musicIndex()==null || a.house.leader()==null)message("Select a connected Sonos room first.");
                         else{a.musicIndex().start(a.house.leader(),true);message("Refreshing Plex in the background");}
@@ -111,8 +121,8 @@ final class LibrarySettings {
     }
     private void setup(){
         display(new AlertDialog.Builder(a).setTitle("Connect Plex")
-            .setMessage("Sign in through Plex to find your local server, or enter its address manually. Choose a music library that uses the same files as Sonos. Wave only reads your library.")
-            .setPositiveButton("Sign in",(d,i)->signIn()).setNeutralButton("Manual",(d,i)->manual(""))
+            .setMessage("Sign in once to let Wave renew access and find your server after an address change. Wave encrypts your sign-in details on this phone. Manual setup uses a fixed address.")
+            .setPositiveButton("Sign in",(d,i)->signIn(null)).setNeutralButton("Manual",(d,i)->manual(""))
             .setNegativeButton("Cancel",null));
     }
     private interface Read<T>{T run()throws IOException;}
@@ -140,26 +150,42 @@ final class LibrarySettings {
         });
     }
     private boolean alive(int ticket){return ticket==generation && !a.isFinishing() && !a.isDestroyed();}
-    private void signIn(){
-        String id=PlexConfig.clientId(prefs);
+    private void signIn(PlexConfig previous){
+        // A failed or cancelled pairing must leave the current device authorisation intact.
+        String id=UUID.randomUUID().toString();
         run("Opening Plex sign-in…",()->PlexLink.begin(id),pin->{
-            continueSignIn(pin);
+            continueSignIn(pin,previous);
             browser(pin);
-        },this::setup);
+        },()->signIn(previous));
     }
     private void browser(PlexLink.Pin pin){
         try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(pin.url)));}
         catch(ActivityNotFoundException absent){message("Install a browser or use manual setup.");}
     }
-    private void continueSignIn(PlexLink.Pin pin){
+    private void continueSignIn(PlexLink.Pin pin,PlexConfig previous){
         display(new AlertDialog.Builder(a).setTitle("Sign in with Plex")
             .setMessage("Finish signing in through Plex in your browser. Return to Wave and tap Continue to find your server on this network.")
-            .setPositiveButton("Continue",(d,i)->find(pin))
-            .setNegativeButton("Cancel",null).setNeutralButton("Reopen",(d,i)->{continueSignIn(pin);browser(pin);}));
+            .setPositiveButton("Continue",(d,i)->find(pin,previous))
+            .setNegativeButton("Cancel",null).setNeutralButton("Reopen",(d,i)->{continueSignIn(pin,previous);browser(pin);}));
     }
-    private void find(PlexLink.Pin pin){
-        String id=PlexConfig.clientId(prefs);
+    private void find(PlexLink.Pin pin,PlexConfig previous){
+        String id=pin.client;
         run("Looking for your Plex servers on this network…",()->PlexLink.servers(id,pin),servers->{
+            if(previous!=null){
+                for(PlexLink.Server server:servers){
+                    if(!previous.machine.equals(server.machine))continue;
+                    if(previous.base.startsWith("https:") && !server.base.startsWith("https:"))continue;
+                    run("Checking your saved Plex library…",()->previous.reauthorise(server,id),
+                            linked->{
+                                if(a.selectLibrary(linked,false))message("Plex connected · Automatic renewal enabled");
+                            },()->continueSignIn(pin,previous));
+                    return;
+                }
+                display(new AlertDialog.Builder(a).setTitle("Waiting for your Plex server")
+                        .setMessage("Wave couldn’t find the saved server on this network. Your existing connection is unchanged.")
+                        .setPositiveButton("Try again",(d,i)->find(pin,previous)).setNegativeButton("Cancel",null));
+                return;
+            }
             if(servers.isEmpty()){
                 display(new AlertDialog.Builder(a).setTitle("No local servers found")
                     .setMessage("Check that your Plex server is on this network and signed in to the same account.")
@@ -172,13 +198,13 @@ final class LibrarySettings {
             }
             display(new AlertDialog.Builder(a).setTitle("Choose a Plex server").setItems(labels,(d,i)->{
                 PlexLink.Server server=servers.get(i);
-                Runnable next=()->connect(server.base,server.name,server.machine,()->server.token);
+                Runnable next=()->connect(server.base,server.name,server.machine,id,()->server.token,()->server.renewal);
                 if(server.base.startsWith("https:"))next.run();
                 else display(new AlertDialog.Builder(a).setTitle("Use local HTTP?")
                     .setMessage("The connection to "+server.base+" is unencrypted, including the server access token. Continue only on a trusted home network.")
                     .setPositiveButton("Connect",(warn,j)->next.run()).setNegativeButton("Cancel",null));
             }).setNegativeButton("Cancel",null));
-        },()->continueSignIn(pin));
+        },()->continueSignIn(pin,previous));
     }
     private EditText input(LinearLayout b,String name,String hint,String value,boolean secret){
         a.gap(b,12);b.addView(a.label(name,13,PASTEL));
@@ -203,11 +229,10 @@ final class LibrarySettings {
             try{base=PlexHttp.normalise(address.getText().toString());}
             catch(IOException bad){address.setError(bad.getMessage());return;}
             String grant=token.getText().toString().trim();token.setText("");
-            connect(base,URI.create(base).getHost(),"",()->grant);
+            connect(base,URI.create(base).getHost(),"",PlexConfig.clientId(prefs),()->grant,()->"");
         });
     }
-    private void connect(String base,String server,String expected,Read<String> grant){
-        String client=PlexConfig.clientId(prefs);
+    private void connect(String base,String server,String expected,String client,Read<String> grant,Read<String> renewal){
         LibraryIndex index=a.musicIndex();
         run("Reading music libraries…",()->{
             String token=grant.run();
@@ -216,7 +241,7 @@ final class LibrarySettings {
             if(!expected.isEmpty() && !expected.equals(machine))throw new IOException("This server has changed. Reconnect through Plex.");
             List<PlexConfig.Section> libraries=PlexConfig.sections(http);
             List<String> samples=index==null?Collections.emptyList():index.exampleUris();
-            return (Runnable)()->choose(libraries,s->folders(base,server,machine,client,token,s,samples,Collections.emptyMap()));
+            return (Runnable)()->choose(libraries,s->folders(base,server,machine,client,token,renewal,s,samples,Collections.emptyMap()));
         },Runnable::run,()->{if(expected.isEmpty())manual(base);else setup();});
     }
     private void choose(List<PlexConfig.Section> libraries,Consumer<PlexConfig.Section> next){
@@ -226,7 +251,7 @@ final class LibrarySettings {
         display(new AlertDialog.Builder(a).setTitle("Choose a music library").setItems(labels,(d,i)->next.accept(libraries.get(i)))
             .setNegativeButton("Cancel",null));
     }
-    private void folders(String base,String server,String machine,String client,String token,
+    private void folders(String base,String server,String machine,String client,String token,Read<String> renewal,
                          PlexConfig.Section section,List<String> samples,Map<String,String> edits){
         if(section.roots.isEmpty()){
             display(new AlertDialog.Builder(a).setTitle("Music folders unavailable")
@@ -253,9 +278,9 @@ final class LibrarySettings {
                 try{map.put(e.getKey(),PlexPaths.validate(e.getValue().getText().toString()));}
                 catch(IOException bad){e.getValue().setError(bad.getMessage());return;}
             }
-            Runnable edit=()->folders(base,server,machine,client,token,section,samples,map);
+            Runnable edit=()->folders(base,server,machine,client,token,renewal,section,samples,map);
             run("Checking paths for the first tracks…",()->{
-                PlexConfig config=PlexConfig.create(base,machine,server,client,token,section,map);
+                PlexConfig config=PlexConfig.create(base,machine,server,client,token,section,map).remember(renewal.run());
                 MusicCatalog.Page page=new PlexCatalog(config).browse("",MusicCatalog.TRACKS,0,20);
                 if(page.total<1)throw new IOException("The selected music library has no tracks.");
                 for(MusicCatalog.Entry song:page.items)if(song.playable){

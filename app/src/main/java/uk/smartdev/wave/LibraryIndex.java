@@ -127,12 +127,20 @@ final class LibraryIndex {
     }
     State state(){return state;}
 
-    synchronized void start(Room room,boolean force) {
+    void start(Room room,boolean force) { start(room,force,false); }
+
+    // A recovered connection can resume a partial scan immediately, even
+    // inside the freshness window. Keep the normal cached-page validation.
+    void reconnected(Room room) {
+        if(plexKey!=null && room!=null)start(room,false,true);
+    }
+
+    private synchronized void start(Room room,boolean force,boolean recovered) {
         if(closed)return;
         String key=room==null || !Sonos.privateIp(room.ip)?"":plexKey==null?room.id+"|"+room.ip:plexKey;
         long now=SystemClock.elapsedRealtime();
         if(!force && key.equals(current) && (key.isEmpty() || state.busy ||
-                now-lastCheck<(state.complete?60000:10000)))return;
+                !recovered && now-lastCheck<(state.complete?60000:10000)))return;
         long ticket=++token;
         if(active!=null)active.cancel(true);
         if(!key.equals(current) || key.isEmpty())state=new State(empty(),key.isEmpty()?"":room.ip,!key.isEmpty(),"",++version);

@@ -17,12 +17,12 @@ import static org.junit.Assert.*;
 public class PlexLinkTest {
     private static final String CLIENT="wave-test-42";
     private static final String ACCOUNT="account-fixture",GRANT="server-fixture";
-    private static JSONObject connection(int id,String scheme)throws Exception{
+    static JSONObject connection(int id,String scheme)throws Exception{
         String address="192.168.2."+id;
         return new JSONObject().put("uri",scheme+"://"+address+":32400").put("address",address)
                 .put("port",32400).put("relay",false).put("local",true);
     }
-    private static JSONObject server(int id)throws Exception{
+    static JSONObject server(int id)throws Exception{
         return new JSONObject().put("owned",true).put("name","Server "+id)
                 .put("clientIdentifier","music-"+id).put("accessToken",GRANT)
                 .put("provides","server").put("httpsRequired",false)
@@ -54,16 +54,26 @@ public class PlexLinkTest {
                     public void disconnect(){}
                     public boolean usingProxy(){return false;}
                     public OutputStream getOutputStream(){return new ByteArrayOutputStream();}
-                    boolean resources(){return url.getHost().equals("clients.plex.tv");}
+                    boolean resources(){return url.getHost().equals("clients.plex.tv") &&
+                            url.getPath().equals("/api/v2/resources");}
                     public int getResponseCode(){
                         assertFalse(getInstanceFollowRedirects());
                         assertEquals(CLIENT,getRequestProperty("X-Plex-Client-Identifier"));
                         assertEquals("Wave",getRequestProperty("X-Plex-Product"));
                         assertEquals(resources()?ACCOUNT:null,getRequestProperty("X-Plex-Token"));
+                        // This simulated Plex deployment only supports the traditional PIN flow.
+                        if(url.toString().equals("https://clients.plex.tv/api/v2/pins")){
+                            assertEquals("POST",getRequestMethod());
+                            return 422;
+                        }
                         if(resources()){
                             assertEquals("https",url.getProtocol());
                             assertEquals("/api/v2/resources",url.getPath());
                             return resourcesCode[0];
+                        }
+                        if(url.getHost().equals("192.168.2.11")){
+                            probes.add(url.toString());
+                            return 503;
                         }
                         return "POST".equals(getRequestMethod())?201:200;
                     }
@@ -94,9 +104,9 @@ public class PlexLinkTest {
         assertEquals("authorizeMe",pin.code);
         assertTrue(pin.url.startsWith("https://app.plex.tv/auth#?clientID="+CLIENT+"&code=authorizeMe&"));
         try{PlexLink.servers("different",pin);fail();}catch(IOException expected){}
-        assertEquals(1,urls.size());
-        try{PlexLink.servers(CLIENT,pin);fail();}catch(IOException expected){assertTrue(expected.getMessage().contains("browser"));}
         assertEquals(2,urls.size());
+        try{PlexLink.servers(CLIENT,pin);fail();}catch(IOException expected){assertTrue(expected.getMessage().contains("browser"));}
+        assertEquals(3,urls.size());
         status[0]="{\"id\":123,\"authToken\":\""+ACCOUNT+"\"}";
         resourcesCode[0]=302;
         try{PlexLink.servers(CLIENT,pin);fail();}catch(IOException expected){assertFalse(expected.getMessage().contains(ACCOUNT));}
@@ -111,6 +121,22 @@ public class PlexLinkTest {
         assertEquals(GRANT,secure.token);
         assertEquals("http://192.168.2.10:32400",choices.get(1).base);
         assertEquals(4,probes.size());
+        assertEquals("account:"+ACCOUNT,secure.renewal);
+        probes.clear();
+        PlexLink.Server renewed=PlexLink.renew(CLIENT,secure.renewal,secure.machine,false);
+        assertEquals(secure.base,renewed.base);
+        assertEquals(GRANT,renewed.token);
+        assertEquals(Collections.singletonList(secure.base+"/identity"),probes);
+        // During a reboot the HTTPS identity probe can fail. Do not silently try
+        // plaintext, switch to another owned server, or report an account failure.
+        data.getJSONObject(0).put("connections",new JSONArray().put(connection(11,"https"))
+                .put(connection(11,"http")));
+        probes.clear();
+        IOException offline=assertThrows(IOException.class,()->PlexLink.renew(CLIENT,secure.renewal,secure.machine,false));
+        assertFalse(offline instanceof PlexLink.SignInRequired);
+        assertEquals(Collections.singletonList("https://192.168.2.11:32400/identity"),probes);
+        resourcesCode[0]=401;
+        assertThrows(PlexLink.SignInRequired.class,()->PlexLink.renew(CLIENT,secure.renewal,secure.machine,false));
         for(String url:urls){
             assertFalse(url.contains(GRANT));
             assertFalse(url.contains(ACCOUNT));

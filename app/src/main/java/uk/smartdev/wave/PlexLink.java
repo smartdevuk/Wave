@@ -8,20 +8,23 @@ import java.util.concurrent.*;
 import org.json.*;
 
 /**
- * Optional, user-initiated browser login. Only the Plex account service sees
- * the sign-in token. The UI gets server-specific grants after LAN verification.
+ * Optional browser login and background device renewal. Only the Plex account
+ * service sees the device proof. Server access uses verified local addresses.
  * See https://developer.plex.tv/pms/ (Authenticating with Plex, Talking to PMS).
  */
 final class PlexLink {
     private PlexLink(){}
+    private static final String API="https://clients.plex.tv/api/v2/";
     private static final String PINS="https://plex.tv/api/v2/pins";
     private static final String RESOURCES="https://clients.plex.tv/api/v2/resources?includeHttps=1&includeRelay=0&includeIPv6=0";
 
     static final class Pin {
         final String code,url;
-        private final String client;
+        final String client;
         private final long id;
-        private Pin(String client,long id,String code){
+        private final PlexDevice device;
+        private Pin(String client,long id,String code,PlexDevice device){
+            this.device=device;
             this.client=client;this.id=id;this.code=code;
             url="https://app.plex.tv/auth#?clientID="+client+"&code="+code
                     +"&context%5Bdevice%5D%5Bproduct%5D=Wave";
@@ -30,6 +33,7 @@ final class PlexLink {
 
     static final class Server {
         final String name,base,token,machine;
+        String renewal="";
         private Server(String name,String base,String token,String machine){
             this.name=name;this.base=base;this.token=token;this.machine=machine;
         }
@@ -38,28 +42,84 @@ final class PlexLink {
     static Pin begin(String clientId)throws IOException{
         if(clientId==null || !clientId.matches("[A-Za-z0-9._-]{1,128}"))
             throw new IOException("Missing Plex client ID.");
-        try {
-            JSONObject answer=new JSONObject(request(PINS+"?strong=true",clientId,"",true));
-            long id=answer.optLong("id",0);
-            String code=value(answer,"code");
-            if(id>0 && code.matches("[A-Za-z0-9._~-]{5,128}"))return new Pin(clientId,id,code);
-        }catch(JSONException malformed){ /* Don't expose the response in errors. */ }
+        PlexDevice device;
+        try{device=PlexDevice.generate();}
+        catch(IOException unsupported){device=null;}
+        try{
+            if(device!=null){
+                try{
+                    String json=new JSONObject().put("jwk",device.jwk()).put("strong",true).toString();
+                    return pin(clientId,request(API+"pins",clientId,"",json),device);
+                }catch(Failure rejected){
+                    // Older PIN endpoints may only support traditional sign-in.
+                    if(rejected.status!=400 && rejected.status!=404 && rejected.status!=405 &&
+                            rejected.status!=422)throw rejected;
+                }
+            }
+            return pin(clientId,request(PINS+"?strong=true",clientId,"",""),null);
+        }catch(JSONException malformed){throw new IOException("Plex didn’t return a sign-in code. Try again.");}
+    }
+    private static Pin pin(String client,String body,PlexDevice device)throws JSONException,IOException{
+        JSONObject answer=new JSONObject(body);
+        long id=answer.optLong("id",0);
+        String code=value(answer,"code");
+        if(id>0 && code.matches("[A-Za-z0-9._~-]{5,128}"))return new Pin(client,id,code,device);
         throw new IOException("Plex didn’t return a sign-in code. Try again.");
     }
 
     static List<Server> servers(String clientId,Pin pin)throws IOException{
         if(pin==null || !pin.client.equals(clientId))throw new IOException("Start Plex sign-in again.");
         try{
-            JSONObject result=new JSONObject(request(PINS+"/"+pin.id,clientId,"",false));
+            String url=pin.device==null?PINS+"/"+pin.id:
+                    API+"pins/"+pin.id+"?deviceJWT="+pin.device.sign(clientId,null);
+            JSONObject result=new JSONObject(request(url,clientId,"",null));
             if(result.optLong("id",pin.id)!=pin.id ||
                     result.has("code") && !pin.code.equals(value(result,"code")))
                 throw new IOException("Start Plex sign-in again.");
             String user=value(result,"authToken");
             if(user.isEmpty())throw new IOException("Finish signing in with Plex in your browser, then try again.");
             if(!validToken(user))throw new IOException("Start Plex sign-in again.");
-            JSONArray items=new JSONArray(request(RESOURCES,clientId,user,false));
-            return discover(items,clientId);
+            JSONArray items=new JSONArray(request(RESOURCES,clientId,user,null));
+            List<Server> servers=discover(items,clientId,"",true);
+            // Device sign-in needs only the protected signing key for future exchanges.
+            String renewal=pin.device==null?"account:"+user:"device:"+pin.device.exportKey();
+            for(Server server:servers)server.renewal=renewal;
+            return servers;
         }catch(JSONException malformed){throw new IOException("Plex returned an unreadable reply. Try again.");}
+    }
+
+    static final class SignInRequired extends IOException {
+        SignInRequired(){super("Plex needs your permission again. Open Manage Plex to sign in.");}
+    }
+
+    // Called only for a saved browser authorisation. A server grant from Manual
+    // is never presented to plex.tv. No browser interaction on this path.
+    static Server renew(String client,String renewal,String machine,boolean allowHttp)throws IOException{
+        if(machine.isEmpty())throw new IOException("No Plex server selected.");
+        try{
+            String user;
+            if(renewal.startsWith("device:")){
+                PlexDevice device;
+                try{device=PlexDevice.restore(renewal.substring(7));}
+                catch(IOException missingKey){throw new SignInRequired();}
+                JSONObject challenge=new JSONObject(request(API+"auth/nonce",client,"",null));
+                String nonce=value(challenge,"nonce");
+                if(nonce.isEmpty() || nonce.length()>512)throw new IOException("Invalid Plex challenge.");
+                String body=new JSONObject().put("jwt",device.sign(client,nonce)).toString();
+                JSONObject response=new JSONObject(request(API+"auth/token",client,"",body));
+                user=value(response,"auth_token");
+                if(user.isEmpty())user=value(response,"authToken");
+            }else if(renewal.startsWith("account:"))user=renewal.substring(8);
+            else throw new SignInRequired();
+            if(!validToken(user))throw new IOException("Plex couldn’t refresh access.");
+            JSONArray items=new JSONArray(request(RESOURCES,client,user,null));
+            List<Server> servers=discover(items,client,machine,allowHttp);
+            if(servers.isEmpty())throw new IOException("Waiting for the saved Plex server.");
+            return servers.get(0);
+        }catch(Failure failure){
+            if(failure.status==401 || failure.status==403 || failure.status==498)throw new SignInRequired();
+            throw failure;
+        }catch(JSONException malformed){throw new IOException("Plex couldn’t refresh access.");}
     }
 
     private static String value(JSONObject item,String field){
@@ -90,7 +150,7 @@ final class PlexLink {
         }
         return null;
     }
-    private static List<Server> discover(JSONArray items,String client)throws IOException{
+    private static List<Server> discover(JSONArray items,String client,String target,boolean allowHttp)throws IOException{
         List<Callable<Server>> checks=new ArrayList<>();
         Set<String> machines=new HashSet<>(),seen=new HashSet<>();
         for(int i=0;i<items.length() && checks.size()<24;i++){
@@ -98,11 +158,12 @@ final class PlexLink {
             if(resource==null || !yes(resource,"owned") ||
                     !Arrays.asList(value(resource,"provides").split(",")).contains("server"))continue;
             String grant=value(resource,"accessToken"),id=value(resource,"clientIdentifier");
+            if(!target.isEmpty() && !target.equals(id))continue;
             JSONArray endpoints=resource.optJSONArray("connections");
             if(!validToken(grant) || !id.matches("[a-zA-Z0-9._-]{1,160}") || endpoints==null)continue;
             String label=value(resource,"name").replaceAll("[\\p{Cntrl}\\p{Cf}]","").trim();
             String name=label.isEmpty()?"Plex Media Server":label.substring(0,Math.min(100,label.length()));
-            boolean plain=resource.has("httpsRequired") && !resource.isNull("httpsRequired") &&
+            boolean plain=allowHttp && resource.has("httpsRequired") && !resource.isNull("httpsRequired") &&
                     ("false".equals(resource.optString("httpsRequired")) || "0".equals(resource.optString("httpsRequired")));
             for(int j=0;j<endpoints.length() && checks.size()<24;j++){
                 JSONObject c=endpoints.optJSONObject(j);
@@ -144,7 +205,7 @@ final class PlexLink {
         return list;
     }
 
-    private static String request(String url,String client,String token,boolean post)throws IOException{
+    private static String request(String url,String client,String token,String post)throws IOException{
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("Plex sign-in cancelled.");
         HttpURLConnection h=null;
         try{
@@ -153,15 +214,20 @@ final class PlexLink {
             h.setConnectTimeout(6000);h.setReadTimeout(8000);
             h.setRequestProperty("Accept","application/json");
             h.setRequestProperty("X-Plex-Product","Wave");
-            h.setRequestProperty("X-Plex-Version","2.7.0");
+            h.setRequestProperty("X-Plex-Version","2.8.0");
             h.setRequestProperty("X-Plex-Platform","Android");
             h.setRequestProperty("X-Plex-Client-Identifier",client);
             if(!token.isEmpty())h.setRequestProperty("X-Plex-Token",token);
-            if(post){h.setRequestMethod("POST");h.setFixedLengthStreamingMode(0);h.setDoOutput(true);h.getOutputStream().close();}
+            if(post!=null){
+                byte[] bytes=post.getBytes(StandardCharsets.UTF_8);
+                h.setRequestMethod("POST");h.setDoOutput(true);h.setFixedLengthStreamingMode(bytes.length);
+                if(bytes.length>0)h.setRequestProperty("Content-Type","application/json");
+                try(OutputStream out=h.getOutputStream()){out.write(bytes);}
+            }
             int status=h.getResponseCode();
-            if(status==404 || status==401 || status==410)throw new Failure("Plex sign-in expired. Start again.");
-            if(status==429)throw new Failure("Plex is busy. Wait a minute and try again.");
-            if(status!=200 && status!=201)throw new Failure("Plex sign-in failed. Try again.");
+            if(status==404 || status==401 || status==410)throw new Failure(status,"Plex sign-in expired. Start again.");
+            if(status==429)throw new Failure(status,"Plex is busy. Wait a minute and try again.");
+            if(status!=200 && status!=201)throw new Failure(status,"Plex sign-in failed. Try again.");
             try(InputStream input=h.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buffer=new byte[8192];
                 for(int n;(n=input.read(buffer))!=-1;){
@@ -175,6 +241,7 @@ final class PlexLink {
         finally{if(h!=null)h.disconnect();}
     }
     private static final class Failure extends IOException {
-        Failure(String message){super(message);}
+        final int status;
+        Failure(int status,String message){super(message);this.status=status;}
     }
 }

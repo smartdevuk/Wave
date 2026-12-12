@@ -156,6 +156,13 @@ final class MusicSearch {
         LibraryIndex.State s=music.index.state();
         return filter==1?s.artistsComplete:filter==2?s.tracksComplete:filter==3?s.albumsComplete:s.complete;
     }
+    void reconnected(){
+        if(!waiting && !text.isEmpty() && valid(request) &&
+                (filter>3 || text.length()>=2 && !complete())){
+            waiting=true;
+            ui.post(readSpeaker);
+        }
+    }
     void indexed(){
         if(dialog==null || text.isEmpty() || filter>3 || !valid(request))return;
         if(complete()){ui.removeCallbacks(readSpeaker);waiting=false;direct=Collections.emptyList();}
@@ -209,7 +216,9 @@ final class MusicSearch {
         boolean more=unique.size()>limit,building=filter<=3 && !complete();
         String message=unique.isEmpty()?(waiting?"Searching…":building?"No matches yet":"No matches"):
                 Math.min(unique.size(),limit)+(more?"+":"")+(unique.size()==1?" match":" matches");
-        if(building)message+=music.index.state().busy?"  ·  Updating library":"  ·  Partial index";
+        if((building || filter>3) && music.usingPlex() && !music.config.status().isEmpty())
+            message=(unique.isEmpty()?"":message+"  ·  ")+"Plex · "+music.config.status();
+        else if(building)message+=music.index.state().busy?"  ·  Updating library":"  ·  Partial index";
         status.setText(message);
         results.removeAllViews();int i=0;
         for(Entry item:unique.values()){

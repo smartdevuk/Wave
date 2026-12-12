@@ -4,7 +4,7 @@
 
 **Wave is an everyday alternative to the Sonos app on Android.** Start an album in the kitchen, add the living room and turn down just the kitchen. When a song catches your ear, hold it in the queue to save it to a playlist. The music keeps playing.
 
-**[Download Wave 2.7.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.7.0.apk)** · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [User guide](GUIDE.md) · [SHA-256](downloads/SHA256SUMS)
+**[Download Wave 2.8.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.8.0.apk)** · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [User guide](GUIDE.md) · [SHA-256](downloads/SHA256SUMS)
 
 You’ll need Android 10 or later and an existing Sonos system on the same home network. Keep the official Sonos app for setup, firmware updates and managing music services. Already using Wave? Install the signed APK over your current version to keep your playlists, subscriptions and play counts.
 
@@ -44,6 +44,8 @@ The demo uses Wave 2.7’s Android interface, simulated rooms and an original in
 Wave uses your **Sonos music library** out of the box. If Plex indexes more of your collection, [connect a local Plex Media Server](GUIDE.md#using-plex) and match its music folder to the share your speakers already use.
 
 With either catalogue, Sonos reads compatible music files directly from the share. Once the songs are queued, you can close Wave and the music keeps playing. Switching catalogues leaves your queue, rooms and volume alone.
+
+**After a Plex restart**, Wave retries automatically while Music is open. Use browser sign-in for [automatic renewal](GUIDE.md#automatic-plex-reconnection) and to find the same server if its local address changes. Already connected in Wave 2.7? Approve once under **Manage Plex → Enable automatic renewal** to keep your existing library and folders.
 
 [Choose a music source](media/music-source.png) · [Connect to Plex](media/plex-connect.png) · [Match shared folders](media/shared-folders.png) · [Search large libraries](GUIDE.md#search-and-large-libraries)
 

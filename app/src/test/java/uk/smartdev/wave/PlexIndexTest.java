@@ -148,6 +148,27 @@ public class PlexIndexTest {
         }finally{restored.close();}
     }
 
+    @Test public void reconnectResumesOnlyMissingPages()throws Exception{
+        Source library=new Source(825,"Recover");
+        library.fail=600;
+        LibraryIndex index=new LibraryIndex(RuntimeEnvironment.getApplication(),null,library,A);
+        try{
+            index.start(OFFICE,false);
+            await(()->!index.state().busy);
+            assertEquals(600,index.state().scanned);
+            library.calls.clear();
+            library.fail=-1;
+            index.reconnected(OFFICE);
+            await(()->!index.state().busy);
+            assertTrue(index.state().complete);
+            assertTrue(index.state().error.isEmpty());
+            assertTrue(library.calls.contains("A:TRACKS@0"));
+            assertFalse(library.calls.contains("A:TRACKS@300"));
+            assertTrue(library.calls.contains("A:TRACKS@600"));
+            assertNotNull(index.trackFor(library.uri(824)));
+        }finally{index.close();}
+    }
+
     @Test public void aboveSpeakerLimitAndMissingFolders()throws Exception{
         Context app=RuntimeEnvironment.getApplication();
         Source library=new Source(120000,"Large");

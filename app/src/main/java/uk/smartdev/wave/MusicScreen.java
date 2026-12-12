@@ -52,6 +52,8 @@ final class MusicScreen {
     final PlexConfig config;
     private final PlexCatalog plex;
     private TextView sourceLabel;
+    private final Runnable retryPlex=this::retryPlex;
+    private boolean probingPlex,plexInterrupted,resumeIndex;
     final MusicSearch finder;
     private List<Entry> candidates=Collections.emptyList();
     private int checkedAlbums=-1, albumClock;
@@ -79,6 +81,13 @@ final class MusicScreen {
                 return plex.browse(ip,id,start,limit);
             },config.key);
         finder=new MusicSearch(a,this);
+        if(config!=null)config.onStatus(()->{
+            boolean interrupted=!config.status().isEmpty();
+            ui.post(()->{
+                if(interrupted)plexInterrupted=true;
+                plexStatus();
+            });
+        });
         contentWidth=Math.min(610,a.getResources().getConfiguration().screenWidthDp)-36;
     }
 
@@ -103,10 +112,55 @@ final class MusicScreen {
         if(sourceLabel==null)return;
         LibraryIndex.State s=index.state();
         String count=String.format(Locale.UK,"%,d",s.scanned);
-        String detail=s.busy && !s.tracksComplete?s.total>0?count+String.format(Locale.UK," / %,d",s.total):"Indexing…":
+        String status=config.status();
+        String detail=!status.isEmpty()?status:
+                s.busy && !s.tracksComplete?s.total>0?count+String.format(Locale.UK," / %,d",s.total):"Indexing…":
                 s.unmapped>0?String.format(Locale.UK,"%,d unavailable",s.unmapped):
                 !s.error.isEmpty()?"Check server":count+" tracks";
         sourceLabel.setText("Plex  ·  "+detail);
+    }
+
+    // One timer for the visible Music tab. Never repeat a play or queue
+    // command on reconnect, only the reads that populate this screen.
+    private void plexStatus(){
+        if(config==null || !visible || closed)return;
+        ui.removeCallbacks(retryPlex);
+        showSource();
+        if(leader()==null || !selected.equals(key()))return;
+        Place p=stack.peek();
+        boolean failed=p!=null && !p.fromFavourite && plexPage(p.id) && !problem.isEmpty();
+        if(!config.status().isEmpty()){
+            plexInterrupted=true;
+            if(config.retrying() && !probingPlex)
+                ui.postDelayed(retryPlex,Math.max(250,config.retryDelay()));
+            if(failed && !config.retrying())redraw();
+            if(isHome() && !hub.custom() && (picks==null || picks.isEmpty()))drawShelf();
+            return;
+        }
+        if(!plexInterrupted)return;
+        plexInterrupted=false;
+        resumeIndex=true;
+        resumePlexIndex();
+        Artwork.reconnected(a,config);
+        hub.readSaved();
+        finder.reconnected();
+        if(failed)load();
+    }
+    private void retryPlex(){
+        if(!visible || closed || probingPlex || leader()==null || !config.retrying())return;
+        probingPlex=true;
+        reads.execute(()->{
+            try{config.refreshSection();}
+            catch(java.io.IOException ignored){ /* The config tracks backoff and sign-in state. */ }
+            finally{ui.post(()->{probingPlex=false;plexStatus();});}
+        });
+    }
+    private void resumePlexIndex(){
+        if(!resumeIndex || leader()==null || !config.status().isEmpty())return;
+        LibraryIndex.State s=index.state();
+        if(s.busy)return; // indexed() will run again when the scan finishes.
+        resumeIndex=false;
+        if(!s.complete || !s.error.isEmpty())index.reconnected(leader());
     }
 
     void show() {
@@ -114,12 +168,14 @@ final class MusicScreen {
         visible=true;
         a.house.prefs.edit().putBoolean("musicVisited",true).apply();
         refresh();
+        plexStatus();
         warm();
         indexed();
         if (root.getChildCount()==0) redraw();
     }
     void hide() {
         visible=false; hub.hide();finder.hide();
+        ui.removeCallbacks(retryPlex);
         if (sheet!=null) sheet.dismiss();
     }
     void destroy() {
@@ -147,6 +203,7 @@ final class MusicScreen {
             index.start(leader(),false);
             for (Place p:stack) p.results=null;
             reload();
+            plexStatus();
         } else if (roomName!=null) roomName.setText(a.destinationName());
         hub.refresh();
     }
@@ -173,6 +230,12 @@ final class MusicScreen {
             for (ViewParent v=root.getParent();v!=null;v=v.getParent())
                 if (v instanceof ScrollView) {((ScrollView)v).scrollTo(0,y);return;}
         });
+    }
+    void redrawPlaylists(){
+        int y=scrollY();
+        if(carousel!=null)shelfX=carousel.getScrollX();
+        redraw();
+        if(y>0)scrollBack(y);
     }
     boolean back() {
         if (hub.back()) return true;
@@ -235,6 +298,7 @@ final class MusicScreen {
             Artwork.refresh(a,false);
         albumCoversReady=state.albumsComplete;trackCoversReady=state.tracksComplete;
         if(!visible || !selected.equals(key()) || selected.isEmpty())return;
+        resumePlexIndex();
         showSource();
         finder.indexed();
         hub.ranks.indexed();
@@ -309,7 +373,7 @@ final class MusicScreen {
             ui.post(()->{
                 if(closed || ticket!=generation || stack.peek()!=p)return;
                 loading=false;pending=null;
-                if(loaded==null)problem=plexPage(p.id)?"Couldn’t read Plex. Check the server or reconnect in Settings → Music source.":
+                if(loaded==null)problem=plexPage(p.id)?"Couldn’t read this Plex collection. Try again or check Music source.":
                         "Couldn’t read this collection. Check the speaker connection and try again.";
                 else{
                     if(metadata!=null && metadata.folder)p.parent=metadata;
@@ -487,11 +551,13 @@ final class MusicScreen {
         albumShelf.addView(heading);
         if (picks==null || picks.isEmpty()) {
             LibraryIndex.State state=index.state();
-            String hint=state.albumsComplete?(state.albums==0?"No indexed albums yet. Check the selected library and refresh Wave.":"No albums from this top 100 in your library. Browse your collection below."):
+            boolean retrying=usingPlex() && config.retrying() && !state.albumsComplete;
+            String hint=retrying?"Album picks will update when Plex reconnects.":
+                state.albumsComplete?(state.albums==0?"No indexed albums yet. Check the selected library and refresh Wave.":"No albums from this top 100 in your library. Browse your collection below."):
                 state.busy || state.error.isEmpty()?"Finding albums in your library…":"Couldn’t finish indexing. Tap to retry.";
             TextView message=a.text(hint,14,SUB,"sans-serif");
             a.pad(message,0,6,8);albumShelf.addView(message);
-            if(!state.busy && !state.albumsComplete)a.button(message,"Retry indexing",v->warm());
+            if(!retrying && !state.busy && !state.albumsComplete)a.button(message,"Retry indexing",v->warm());
         } else {
             a.gap(albumShelf,4);
             carousel=new HorizontalScrollView(a);
@@ -547,7 +613,13 @@ final class MusicScreen {
         }
         if (p.parent!=null) detail(p.parent);
         if (loading) { progress(); return; }
-        if (!problem.isEmpty()) { retry(); return; }
+        if (!problem.isEmpty()) {
+            if(!p.fromFavourite && plexPage(p.id) && !config.status().isEmpty()){
+                tip(config.detail());
+                if(!config.retrying())a.add(root,action("Music source",false,a::librarySettings),MATCH_PARENT,WRAP_CONTENT);
+            } else retry();
+            return;
+        }
         if (p.results==null) return;
         List<Entry> list=p.results.items;
         int total=p.results.total;

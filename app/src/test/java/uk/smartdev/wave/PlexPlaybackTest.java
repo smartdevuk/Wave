@@ -28,6 +28,7 @@ public class PlexPlaybackTest {
     private static final String URI=ROOT+"Last%20Stop.flac";
     private final List<String> writes=new CopyOnWriteArrayList<>(),payloads=new CopyOnWriteArrayList<>(),
             requests=new CopyOnWriteArrayList<>();
+    private volatile boolean rebooting;
 
     private static String track(int key,String title){
         return "<Track ratingKey='"+key+"' type='track' title='"+title+"' grandparentTitle='Harbour' "+
@@ -37,6 +38,7 @@ public class PlexPlaybackTest {
     }
     private String library(URL u)throws IOException{
         requests.add(u.toString());
+        if(rebooting)throw new ConnectException("Server restarting");
         String path=u.getPath();
         if(path.equals("/identity"))return "<MediaContainer machineIdentifier='server-1'/>";
         if(path.equals("/library/sections"))return "<MediaContainer>"+SECTION+"</MediaContainer>";
@@ -107,20 +109,46 @@ public class PlexPlaybackTest {
             a.house.selected="RINCON_A";
             a.house.rooms=Collections.singletonList(new Sonos.Room("RINCON_A","Kitchen",ROOM,"RINCON_A"));
             View root=a.getWindow().getDecorView();
+            // Keep the simulated speaker online while the Plex server restarts.
+            Runnable listener=a.house.listener;
+            a.house.listener=null;
+            rebooting=true;
             click(root,"Music");
-            click(root,"Albums");
-            click(root,"Beyond Harbour");
-            click(root,"Add to queue");
             java.lang.reflect.Field field=MainActivity.class.getDeclaredField("music");
             field.setAccessible(true);
             MusicScreen screen=(MusicScreen)field.get(a);
+            click(root,"Albums");
+            await(()->screen.config.retrying() && !screen.loading && !screen.index.state().busy);
+            assertTrue(PlexConfig.enabled(a.house.prefs));
+            assertNull(find(root,"Try again",null));
+            rebooting=false;
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(screen.config.retryDelay()+500,TimeUnit.MILLISECONDS);
+            // No manual refresh, login or second navigation to Albums.
+            await(()->find(root,"Beyond Harbour",null)!=null && screen.index.state().complete);
+            assertTrue(screen.config.status().isEmpty());
+            assertTrue(writes.isEmpty());
+            click(root,"Beyond Harbour");
+            click(root,"Add to queue");
             await(()->!screen.changing && !writes.isEmpty());
             assertEquals(Collections.singletonList("AddMultipleURIsToQueue"),writes);
             assertEquals(ROOT+"Night%20Train.flac "+URI,tag(payloads.get(0),"EnqueuedURIs"));
             assertEquals(3,tab(a));
             click(root,"Back");
             click(root,"Back");
+            rebooting=true;
             click(root,"Tracks");
+            await(()->screen.config.retrying() && !screen.loading);
+            assertNotNull(screen.index.trackFor(URI));
+            click(root,"Stream");
+            int previous=requests.size();
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(screen.config.retryDelay()+500,TimeUnit.MILLISECONDS);
+            assertEquals(previous,requests.size());
+            rebooting=false;
+            click(root,"Music");
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(500,TimeUnit.MILLISECONDS);
+            await(()->find(root,"Play Last Stop Harbour  ·  Beyond",null)!=null);
+            assertEquals(Collections.singletonList("AddMultipleURIsToQueue"),writes);
+            a.house.listener=listener;
             click(root,"Play Last Stop Harbour  ·  Beyond");
             await(()->tab(a)==1);
             await(()->a.musicIndex().state().complete);

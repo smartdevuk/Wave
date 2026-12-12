@@ -18,6 +18,9 @@ final class PlexSecrets {
     private static final String STORE="AndroidKeyStore",ALIAS="wave.plex.token.v1";
     private static final int IV=12,TAG=128;
     private PlexSecrets(){}
+    static final class Locked extends IOException {
+        Locked(){super("Couldn’t unlock the Plex sign-in. Reconnect in Settings.");}
+    }
 
     static String seal(String plain)throws IOException{
         if("".equals(plain))return "";
@@ -30,7 +33,7 @@ final class PlexSecrets {
         if("".equals(encrypted))return "";
         try{return decrypt(encrypted,key(false));}
         catch(GeneralSecurityException | IOException | RuntimeException unavailable){
-            throw new IOException("Couldn’t unlock the Plex sign-in. Reconnect in Settings.");
+            throw new Locked();
         }
     }
 
