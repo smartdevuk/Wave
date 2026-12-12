@@ -21,6 +21,7 @@ import java.util.concurrent.*;
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import static uk.smartdev.wave.Instruments.*;
+import uk.smartdev.wave.MusicCatalog.Entry;
 import uk.smartdev.wave.Sonos.Item;
 import uk.smartdev.wave.Sonos.Now;
 import uk.smartdev.wave.Sonos.Room;
@@ -387,6 +388,8 @@ final class SonosScreen {
         String extra=now==null?"":now.album;
         String url=now==null?"":now.art;
         PodPlayer podcast=podcast();
+        Entry remote=loaded && !capture && podcast==null && !tv() && error.isEmpty()?
+                MusicHistory.original(now.trackUri):null;
         String fallback="";
         sourceIcon.set(capture || endedStream?"wave":podcast!=null?"podcast":tv()?"tv":radio()?"tuner":"record",PURPLE);
         if (endedStream) {
@@ -404,6 +407,9 @@ final class SonosScreen {
             name=error; by="Check the room connection";
         } else if(now==null) {
             name="Reading playback…"; by="";
+        } else if (remote!=null) {
+            name=remote.title;by=remote.artist;extra=remote.album;url=remote.art;
+            if(now.duration<=0 && remote.duration>0)now.duration=remote.duration;
         } else if (name.isEmpty()) {
             name=!loaded?"Nothing playing":radio()?"Radio":now.uri.startsWith("x-rincon-queue:")?"Sonos queue":"Sonos audio";
             if(!loaded) by="Choose music below";
@@ -411,15 +417,16 @@ final class SonosScreen {
         title.setText(name);
         artist.setText(by); artist.setVisibility(by.isEmpty()?View.GONE:View.VISIBLE);
         album.setText(extra); album.setVisibility(extra.isEmpty() || extra.equals(by)?View.GONE:View.VISIBLE);
+        String track=remote!=null?remote.uri:now==null?"":now.trackUri;
         boolean library=loaded && !capture && podcast==null && !tv() && error.isEmpty() &&
-                MusicHistory.library(now.trackUri);
-        String artKey=url+"\n"+fallback+(library?"\n"+now.trackUri+"\n"+by+"\n"+extra:"");
+                MusicHistory.library(track);
+        String artKey=url+"\n"+fallback+(library?"\n"+track+"\n"+by+"\n"+extra:"");
         if(!artwork.equals(artKey)){
             artwork=artKey;
-            if(library)Artwork.music(cover,url,by,extra,now.trackUri,96);
+            if(library)Artwork.music(cover,url,by,extra,track,96);
             else Artwork.load(cover,url,fallback,96);
         }
-        bindCoverSave(library);
+        bindCoverSave(library,remote);
         boolean seekable=loaded && !tv() && !capture && !radio() && now.duration>0 && now.position>=0;
         timeline.setVisibility(seekable?View.VISIBLE:View.GONE);
         elapsed.setVisibility(seekable?View.VISIBLE:View.INVISIBLE);
@@ -674,13 +681,17 @@ final class SonosScreen {
             }
             a.gap(row,7);
             FrameLayout art=artFrame(40);
-            Artwork.queue((ImageView)art.getChildAt(1),item,40);
+            Entry remote=MusicHistory.original(item.uri);
+            if(remote==null)Artwork.queue((ImageView)art.getChildAt(1),item,40);
+            else Artwork.music((ImageView)art.getChildAt(1),remote,40);
             a.add(row,art,40,40);a.gap(row,11);
             LinearLayout copy=a.col();
-            TextView name=a.label(item.title,15,active?PASTEL:INK);a.ellipsise(name);copy.addView(name);
-            if(!item.subtitle.isEmpty()){
+            String title=remote==null?item.title:remote.title;
+            String subtitle=remote==null?item.subtitle:remote.artist;
+            TextView name=a.label(title,15,active?PASTEL:INK);a.ellipsise(name);copy.addView(name);
+            if(!subtitle.isEmpty()){
                 a.gap(copy,3);
-                TextView sub=a.text(item.subtitle,13,SUB,"sans-serif");a.ellipsise(sub);copy.addView(sub);
+                TextView sub=a.text(subtitle,13,SUB,"sans-serif");a.ellipsise(sub);copy.addView(sub);
             }
             a.flex(row,copy,WRAP_CONTENT);
             if(active){
@@ -689,10 +700,10 @@ final class SonosScreen {
             }else a.add(row,new Icon(a,"play",SUB,15),29,27);
             // Queue neighbours are in saved order, even when the next track is random.
             String desc=active?"Restart ":"Play queue track "+item.index+", ";
-            a.button(row,desc+item.title,v->{
+            a.button(row,desc+title,v->{
                 if(queued() && preview==page && current==now.track)play(room,Collection.QUEUE,item);
             });
-            if(MusicHistory.library(item.uri))bindSave(row,item);
+            if(remote!=null || MusicHistory.library(item.uri))bindSave(row,item);
             neighbours.addView(row);
         }
     }
@@ -708,9 +719,9 @@ final class SonosScreen {
         view.setOnLongClickListener(v->{saveTrack(item);return true;});
         view.setAccessibilityDelegate(SAVE_LABEL);
     }
-    private void bindCoverSave(boolean library){
+    private void bindCoverSave(boolean library,Entry remote){
         if(library){
-            cover.setContentDescription("Album cover, "+now.title);
+            cover.setContentDescription("Album cover, "+(remote==null?now.title:remote.title));
             bindSave(cover,new Item(now.title,now.artist,now.art,now.trackUri,"",now.track,
                     now.artist,now.album,now.duration));
         }else if(cover.isLongClickable()){
@@ -721,11 +732,19 @@ final class SonosScreen {
         }
     }
     private void saveTrack(Item item){
-        if(!MusicHistory.library(item.uri)){
+        // Capture before opening the chooser. The queue can move on or the
+        // relay can finish while the listener is picking a playlist.
+        Entry remote=MusicHistory.original(item.uri);
+        String stable=remote==null?item.uri:remote.uri;
+        if(!MusicHistory.library(stable)){
             toast("Only music library tracks can be added to a Wave playlist.");
             return;
         }
-        new PlaylistPicker(a,this::queuePopup).choose("",item.uri,id->{
+        if(!MusicHistory.belongs(MusicHistory.scope(a),stable)){
+            toast("Switch to this song’s music library to save it.");
+            return;
+        }
+        new PlaylistPicker(a,this::queuePopup).choose("",stable,id->{
             WaveLists lists=WaveLists.get(a);
             WaveLists.Listing target=lists.find(id);
             if(target==null){toast("That playlist no longer exists.");return;}
@@ -733,7 +752,7 @@ final class SonosScreen {
             reads.execute(()->{
                 int count;
                 try{
-                    MusicCatalog.Entry track=WaveLists.fromQueue(item,index);
+                    Entry track=remote==null?WaveLists.fromQueue(item,index):remote;
                     count=track==null?-1:lists.add(id,java.util.Collections.singletonList(track));
                 }catch(RuntimeException failure){count=-1;}
                 String result=PlaylistPicker.confirmation(count,target.name);
@@ -972,12 +991,13 @@ final class SonosScreen {
         @Override public View getView(int pos,View recycled,ViewGroup parent) {
             Cell cell=recycled==null?new Cell(section!=Collection.RADIO):(Cell)recycled.getTag();
             Item item=getItem(pos);
-            String name=item.title.isEmpty()?"Untitled":item.title;
+            Entry remote=section==Collection.QUEUE?MusicHistory.original(item.uri):null;
+            String name=remote!=null?remote.title:item.title.isEmpty()?"Untitled":item.title;
             boolean current=section==Collection.QUEUE && now!=null
                     && now.uri.startsWith("x-rincon-queue:") && now.track==item.index;
             cell.name.setText(name);
             cell.name.setTextColor(current?GREEN:INK);
-            String subtitle=item.subtitle, action="Play ";
+            String subtitle=remote==null?item.subtitle:remote.artist, action="Play ";
             if(section==Collection.QUEUE){
                 String number=current?"Now playing":Integer.toString(item.index);
                 subtitle=number+(subtitle.isEmpty()?"":"  ·  "+subtitle);
@@ -997,7 +1017,8 @@ final class SonosScreen {
                 cell.more.setFocusable(false);
             }
             cell.line.setContentDescription((current?"Current track, ":"")+action+name);
-            Artwork.queue(cell.image,item,44);
+            if(remote==null)Artwork.queue(cell.image,item,44);
+            else Artwork.music(cell.image,remote,44);
             return cell.line;
         }
     }
@@ -1111,13 +1132,14 @@ final class SonosScreen {
         int pos=item.index-1;
         List<String> labels=new ArrayList<>();
         List<Integer> destination=new ArrayList<>();
-        if(MusicHistory.library(item.uri)){labels.add("Add to playlist");destination.add(-1);}
+        Entry remote=MusicHistory.original(item.uri);
+        if(remote!=null || MusicHistory.library(item.uri)){labels.add("Add to playlist");destination.add(-1);}
         if(pos>0) { labels.add("Move up");destination.add(item.index-1); }
         if(pos+1<total) { labels.add("Move down");destination.add(item.index+1); }
         if(pos>1) { labels.add("Move to top");destination.add(1); }
         if(pos+2<total) { labels.add("Move to bottom");destination.add(total); }
         labels.add("Remove from queue");destination.add(0);
-        queuePopup(new AlertDialog.Builder(a).setTitle(item.title)
+        queuePopup(new AlertDialog.Builder(a).setTitle(remote==null?item.title:remote.title)
                 .setNegativeButton("Back",null)
                 .setItems(labels.toArray(new String[0]),(d,index)->{
                     int to=destination.get(index);

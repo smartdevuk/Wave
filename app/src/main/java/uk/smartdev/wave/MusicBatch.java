@@ -102,7 +102,7 @@ final class MusicBatch {
         if(tracks==null || tracks.isEmpty())throw new IOException("Choose at least one track.");
         if(!shuffle && (start<0 || start>=tracks.size()))throw new IOException("Choose a track to start from.");
         List<Entry> order=new ArrayList<>(tracks.subList(shuffle?0:start,tracks.size()));
-        for(Entry e:order)if(!track(e))throw new IOException("A track is unavailable. Check the playlist.");
+        for(Entry e:order)if(!track(e) || e.uri.startsWith("wave-plex:"))throw new IOException("A track is unavailable. Check the playlist.");
         if(shuffle) Collections.shuffle(order);
         int total=order.size(),queued=0,tail=0;
         boolean started=false,singles=false;

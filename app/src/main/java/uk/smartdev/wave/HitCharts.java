@@ -87,7 +87,7 @@ final class HitCharts {
         c.setConnectTimeout(6500);c.setReadTimeout(9500);
         c.setInstanceFollowRedirects(false);
         c.setRequestProperty("Accept","application/json");
-        c.setRequestProperty("User-Agent","Wave/2.8 Android");
+        c.setRequestProperty("User-Agent","Wave/2.9 Android");
         try {
             if(c.getResponseCode()!=200)throw new IOException("The UK chart is unavailable. Try a decade or try later.");
             try(InputStream input=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()){

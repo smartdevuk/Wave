@@ -16,11 +16,13 @@ import static uk.smartdev.wave.MusicCatalog.*;
 import static uk.smartdev.wave.Sonos.first;
 
 /**
- * Read-only, paged Plex catalogue. The room remains the transport and knows
- * only existing music-share paths. No Plex URLs or part keys enter its queue.
+ * Read-only, paged Plex catalogue. Remote tracks use an account-scoped ID.
+ * No Plex URLs, credentials or part keys enter playlists or the Sonos queue.
  */
 final class PlexCatalog {
     private static final Pattern NUMBER=Pattern.compile("[0-9]{1,18}");
+    private static final Pattern REMOTE=Pattern.compile("wave-plex:[a-f0-9]{32}/[0-9]{1,18}[.][a-z0-9]{2,5}");
+    static boolean remoteUri(String uri){return uri!=null && REMOTE.matcher(uri).matches();}
     private final PlexConfig config;
     PlexCatalog(PlexConfig config){this.config=config;}
 
@@ -169,6 +171,14 @@ final class PlexCatalog {
                 if(parts.getLength()!=1)continue; // One Sonos queue item cannot concatenate multiple files.
                 Element part=(Element)parts.item(0);
                 if("0".equals(part.getAttribute("exists")))continue;
+                if(config.remote){
+                    String path=part.getAttribute("key");
+                    if(!PlexHttp.audioPath(path))continue;
+                    uri="wave-plex:"+config.key+"/"+item.getAttribute("ratingKey")+"."+
+                            extension(path);
+                    if(millis==0)millis=positive(part.getAttribute("duration"));
+                    continue;
+                }
                 uri=config.paths.uri(part.getAttribute("file"));
                 if(!uri.isEmpty()){
                     if(millis==0)millis=positive(part.getAttribute("duration"));
@@ -178,6 +188,36 @@ final class PlexCatalog {
         }
         return new Entry(id,title,artist,album,art,uri,"track",false,
                 millis>0?Math.max(1,millis/1000):-1,number,meta,genre(item),year);
+    }
+    private static String extension(String path){
+        return path.substring(path.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
+    }
+
+    // Resolve a fresh part only when needed. A rescan can replace a part key
+    // without changing the song. A playlist is never an arbitrary media URL.
+    void download(String uri,java.io.File file)throws IOException{
+        if(!config.remote || !remoteUri(uri) || !uri.startsWith("wave-plex:"+config.key+"/"))
+            throw new PlexBuffer.Permanent("Choose the original Plex profile and library.");
+        String id=uri.substring(uri.indexOf('/')+1,uri.lastIndexOf('.'));
+        Element container=config.get("/library/metadata/"+id);
+        for(Element track:rows(container)){
+            if(!"Track".equals(track.getTagName()) || !id.equals(track.getAttribute("ratingKey")) ||
+                    !config.section.equals(first(track.getAttribute("librarySectionID"),
+                            container.getAttribute("librarySectionID"),config.section)))continue;
+            NodeList media=track.getElementsByTagName("Media");
+            for(int i=0;i<media.getLength();i++){
+                NodeList parts=((Element)media.item(i)).getElementsByTagName("Part");
+                if(parts.getLength()!=1)continue;
+                Element part=(Element)parts.item(0);
+                String path=part.getAttribute("key");
+                if(!"0".equals(part.getAttribute("exists")) && PlexHttp.audioPath(path) &&
+                        uri.endsWith("."+extension(path))){
+                    config.download(path,file);
+                    return;
+                }
+            }
+        }
+        throw new PlexBuffer.Permanent("Plex no longer lists this track in the selected library.");
     }
     private static String genre(Element item){
         StringBuilder genres=new StringBuilder();

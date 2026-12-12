@@ -46,6 +46,10 @@ public class PlexUpgradeTest {
                                 body="{\"id\":12,\"code\":\"approveMe\"}";break;
                             case "clients.plex.tv/api/v2/pins/12":
                                 body="{\"id\":12,\"authToken\":\""+ACCOUNT+"\"}";break;
+                            case "plex.tv/api/v2/user":
+                                assertEquals(ACCOUNT,token);body="{\"id\":42,\"title\":\"Family\"}";break;
+                            case "plex.tv/api/home/users":
+                                assertEquals(ACCOUNT,token);body="<MediaContainer/>";break;
                             case "clients.plex.tv/api/v2/resources":
                                 assertEquals(ACCOUNT,token);body=resources;break;
                             case "192.168.2.42/identity":

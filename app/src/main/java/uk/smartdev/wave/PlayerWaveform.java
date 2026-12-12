@@ -36,18 +36,28 @@ final class PlayerWaveform {
         final int token=generation,seconds=now.duration;
         String track=Sonos.first(now.trackUri,now.uri);
         PodcastStore.Episode episode=player==null?null:player.current;
-        if(episode==null && !MusicHistory.library(track))return;
+        MusicCatalog.Entry remote=episode==null?MusicHistory.original(track):null;
+        if(episode==null && remote==null && !MusicHistory.library(track))return;
         String source=now.uri;
         task=worker.submit(()->{
             BooleanSupplier wanted=()->generation==token && !Thread.currentThread().isInterrupted();
             try {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-                float[] samples=episode==null?music(track,seconds,wanted):episode(player,episode,source,seconds,wanted);
+                float[] samples=remote!=null?remote(remote,track,seconds,wanted):
+                        episode==null?music(track,seconds,wanted):episode(player,episode,source,seconds,wanted);
                 if(samples!=null && wanted.getAsBoolean())main.post(()->{
                     if(generation==token)bar.setPeaks(samples);
                 });
             }catch(IOException | RuntimeException unavailable){ /* Keep seeking independent of analysis. */ }
         });
+    }
+    private float[] remote(MusicCatalog.Entry song,String url,int seconds,BooleanSupplier wanted){
+        String key=PodcastStore.digest(song.uri+"\n"+seconds);
+        float[] cached=analysed.get(key);
+        if(cached!=null)return cached;
+        File file=PlexMusicService.cached(url);
+        if(file==null || !wanted.getAsBoolean())return null;
+        return remember(key,AudioPeaks.read(app,Uri.fromFile(file),seconds,wanted),wanted);
     }
     private float[] music(String track,int seconds,BooleanSupplier wanted){
         float[] imported=WaveformIndex.find(app,track,seconds);

@@ -178,11 +178,11 @@ final class MusicRanks {
     private void settings(){
         boolean on=history.enabled();
         screen.dialog(new AlertDialog.Builder(a).setTitle("Listening history")
-                .setMessage("Wave counts a play after 30 seconds or halfway through a shorter track. It follows the most recent library queue started in Wave, including while the phone is locked. The notification lets you stop counting for that session.\n\nHistory stays on this phone. Only music files played from a Sonos share count.")
+                .setMessage("Wave counts a play after 30 seconds or halfway through a shorter track. It follows the most recent library queue started in Wave, including while the phone is locked. The notification lets you stop counting for that session.\n\nHistory stays on this phone. Remote Plex profiles have their own play counts.")
                 .setPositiveButton(on?"Turn off":"Turn on",(d,i)->{history.enabled(!on);render();})
                 .setNegativeButton("Close",null).setNeutralButton("Clear history",(d,i)->
                         screen.dialog(new AlertDialog.Builder(a).setTitle("Clear listening history?")
-                                .setMessage("Remove play counts from this phone? Your playlists and music files will stay in place.")
+                                .setMessage("Remove play counts for this library on this phone? Your playlists and music files will stay in place.")
                                 .setNegativeButton("Cancel",null).setPositiveButton("Clear",(a1,i1)->{history.clear();render();}))));
     }
     private void about(){

@@ -23,6 +23,7 @@
         </activity>
         <service android:name=".StreamService" android:exported="false"
             android:foregroundServiceType="mediaProjection"/>
+        <service android:name=".PlexMusicService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
         <service android:name=".MusicWatch" android:exported="false" android:foregroundServiceType="connectedDevice"/>
         <service android:name=".RemotePodService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
         <service android:name=".PodService" android:exported="false"

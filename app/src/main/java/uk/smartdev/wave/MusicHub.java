@@ -330,7 +330,7 @@ final class MusicHub {
                 if(!job.active())return;
                 job.finish();
                 if(!screen.visible || !job.origin.equals(screen.key()))return;
-                if(result==null)screen.tell(screen.usingPlex()?"Check the Plex connection and Sonos folder mappings.":
+                if(result==null)screen.tell(screen.config!=null && screen.config.remote?"Couldn’t load this Plex selection. Check the connection and try again.":screen.usingPlex()?"Check the Plex connection and Sonos folder mappings.":
                         "Couldn’t read tracks from this room. Check your music library.");
                 else if(result.isEmpty())screen.tell("No matching tracks in your library.");
                 else done.accept(result);
@@ -340,10 +340,39 @@ final class MusicHub {
     void playTracks(List<Entry> songs,int start,boolean shuffle){
         queueTracks(songs,start,shuffle,false);
     }
+    void remoteTrack(Entry item,boolean append){
+        queueTracks(Collections.singletonList(item),0,false,append);
+    }
     private void queueTracks(List<Entry> songs,int start,boolean shuffle,boolean append){
         if(!ready() || songs.isEmpty() || start<0 || start>=songs.size())return;
         Room room=screen.leader();
-        Job job=begin(append?"Adding to queue":shuffle?"Shuffling tracks":"Playing on "+room.name);
+        boolean relay=false;
+        for(Entry song:songs)if(PlexCatalog.remoteUri(song.uri)){relay=true;break;}
+        Job job=begin(relay?"Preparing Plex music":append?"Adding to queue":shuffle?"Shuffling tracks":"Playing on "+room.name);
+        if(!relay){send(job,room,songs,start,shuffle,append);return;}
+        // Buffer outside the serial room-control executor. A slow server must
+        // never prevent pausing the current source or turning the volume down.
+        job.task=work.submit(()->{
+            List<Entry> order=new ArrayList<>(songs.subList(shuffle?0:start,songs.size()));
+            if(shuffle)Collections.shuffle(order);
+            try{
+                List<Entry> ready=PlexMusicService.prepare(a,screen.config,room,order,append);
+                ui.post(()->{
+                    if(!job.active())return;
+                    if(!job.origin.equals(screen.key())){job.finish();return;}
+                    send(job,room,ready,0,false,append);
+                });
+            }catch(IOException|RuntimeException failed){
+                String reason=failed instanceof IOException?failed.getMessage():null;
+                ui.post(()->{
+                    if(!job.active())return;
+                    job.finish();
+                    if(screen.visible)screen.tell(reason==null?"Check the Plex connection and try again.":reason);
+                });
+            }
+        });
+    }
+    private void send(Job job,Room room,List<Entry> songs,int start,boolean shuffle,boolean append){
         if(!append)a.changingSource();
         job.task=a.house.control.submit(()->{
             String problem="";

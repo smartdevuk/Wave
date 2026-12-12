@@ -50,7 +50,7 @@ final class LibraryIndex {
             artistsComplete=parts[ARTIST].ready();
             boolean noneMapped=tracksComplete && scanned>0 && unmapped==scanned;
             complete=tracksComplete && albumsComplete && artistsComplete && !noneMapped;
-            if(noneMapped && error.isEmpty())error="No Plex tracks matched your Sonos share. Check the music folders in Settings.";
+            if(noneMapped && error.isEmpty())error="No playable Plex tracks. Check library access or shared folders in Settings.";
             epoch=new long[]{parts[TRACK].epoch,parts[ALBUM].epoch,parts[ARTIST].epoch};
             this.ip=ip;this.busy=busy;this.error=error;this.version=version;
         }

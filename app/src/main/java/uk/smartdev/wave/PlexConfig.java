@@ -11,12 +11,13 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
-/** A library is a catalogue, never an audio output. All stored credentials are protected by the Android Keystore. */
+/** Saved catalogue, playback route and server identity. All stored credentials are protected by the Android Keystore. */
 class PlexConfig {
     static final String ART="wave-plex-art:";
     private static final String ENABLED="plex.enabled", PROFILE="plex.profile", CLIENT="plex.client";
     private static final Pattern THUMB=Pattern.compile("/(?:library/metadata|playlists)/[0-9]+/(?:thumb|composite)(?:/[0-9]+)?");
-    final String section,key,server,name,machine;
+    final String section,key,server,name,machine,profileId,profileName;
+    final boolean remote;
     volatile String base;
     final PlexPaths paths;
     final Map<String,String> mappings;
@@ -72,34 +73,49 @@ class PlexConfig {
     }
 
     private PlexConfig(String base,String machine,String server,String clientId,String grant,String section,
-                       String name,String revision,Map<String,String> roots,PlexPaths paths){
+                       String name,String revision,Map<String,String> roots,PlexPaths paths,
+                       boolean remote,String profileId,String profileName){
+        this.remote=remote;this.profileId=profileId;this.profileName=profileName;
         this.base=base;this.machine=machine;this.server=server;this.grant=grant;this.clientId=clientId;
         this.section=section;this.name=name;this.paths=paths;this.revision=revision;
         mappings=Collections.unmodifiableMap(new LinkedHashMap<>(roots));
         StringBuilder identity=new StringBuilder(machine).append('\n').append(section);
+        // Local upgrades keep their original index. A remote index is scoped to one Plex user.
+        if(remote)identity.append("\nremote\n").append(profileId);
         for(Map.Entry<String,String> e:new TreeMap<>(roots).entrySet())
             identity.append('\n').append(e.getKey()).append('\n').append(e.getValue());
         key=PodcastStore.digest(identity.toString()).substring(0,32);
     }
     PlexConfig(String section,String revision,PlexPaths paths){
-        this("","","","","",section,"Music",revision,Collections.emptyMap(),paths);
+        this("","","","","",section,"Music",revision,Collections.emptyMap(),paths,false,"","");
     }
     static PlexConfig create(String base,String machine,String server,String clientId,String token,
                              Section library,Map<String,String> roots)throws IOException{
+        return create(base,machine,server,clientId,token,library,roots,false,"","");
+    }
+    static PlexConfig create(String base,String machine,String server,String clientId,String token,
+                             Section library,Map<String,String> roots,boolean remote,String profileId,String profileName)throws IOException{
+        if(remote){
+            if(machine.isEmpty() || profileId.isEmpty() || token.isEmpty() || !roots.isEmpty())
+                throw new IOException("Check your Plex profile and music library.");
+            return new PlexConfig(PlexHttp.remoteBase(base),machine,server,clientId,PlexSecrets.seal(token),
+                    library.id,library.title,library.version,roots,new PlexPaths(roots),true,profileId,profileName);
+        }
         if(machine.isEmpty() || !new HashSet<>(library.roots).equals(roots.keySet()) || roots.isEmpty())
             throw new IOException("Choose the matching Sonos folder for each Plex folder.");
         Map<String,String> checked=new LinkedHashMap<>();
         for(Map.Entry<String,String> entry:roots.entrySet())
             checked.put(entry.getKey(),PlexPaths.validate(entry.getValue()));
         return new PlexConfig(PlexHttp.normalise(base),machine,server,clientId,PlexSecrets.seal(token),
-                library.id,library.title,library.version,checked,new PlexPaths(checked));
+                library.id,library.title,library.version,checked,new PlexPaths(checked),false,profileId,profileName);
     }
     // Re-approval upgrades an older profile without asking for folder mappings again.
     PlexConfig reauthorise(PlexLink.Server selected,String client)throws IOException{
-        if(!machine.equals(selected.machine) || base.startsWith("https:") && !selected.base.startsWith("https:"))
+        if(!machine.equals(selected.machine) || remote!=selected.remote ||
+                !profileId.isEmpty() && !profileId.equals(selected.profileId) || base.startsWith("https:") && !selected.base.startsWith("https:"))
             throw new IOException("Choose the original Plex server and secure connection.");
         PlexConfig linked=new PlexConfig(selected.base,machine,selected.name,client,
-                PlexSecrets.seal(selected.token),section,name,revision,mappings,paths).remember(selected.renewal);
+                PlexSecrets.seal(selected.token),section,name,revision,mappings,paths,remote,selected.profileId,selected.profileName).remember(selected.renewal);
         linked.refreshSection();
         return linked;
     }
@@ -130,6 +146,7 @@ class PlexConfig {
         try{
             JSONObject data=new JSONObject().put("server",server).put("endpoint",base).put("machine",machine)
                     .put("grant",grant).put("renewal",renewal).put("client",clientId).put("section",section).put("library",name)
+                    .put("remote",remote).put("user",profileId).put("profileName",profileName)
                     .put("roots",new JSONObject(mappings)).put("stamp",revision);
             return data.toString();
         }catch(JSONException invalid){throw new IllegalStateException(invalid);}
@@ -161,10 +178,14 @@ class PlexConfig {
                 map.put(k,PlexPaths.validate(saved.getString(k)));
             }
             String section=data.getString("section"),machine=data.getString("machine");
-            if(map.isEmpty() || machine.isEmpty() || !section.matches("[0-9]{1,12}"))return null;
-            PlexConfig result=new PlexConfig(PlexHttp.normalise(data.getString("endpoint")),machine,data.getString("server"),
+            boolean remote=data.optBoolean("remote",false);
+            String user=data.optString("user","");
+            if(remote && (user.isEmpty() || data.optString("grant").isEmpty()))return null;
+            if(map.isEmpty()!=remote || machine.isEmpty() || !section.matches("[0-9]{1,12}"))return null;
+            String endpoint=data.getString("endpoint");
+            PlexConfig result=new PlexConfig(remote?PlexHttp.remoteBase(endpoint):PlexHttp.normalise(endpoint),machine,data.getString("server"),
                     data.has("client")?data.getString("client"):clientId(prefs),
-                    data.getString("grant"),section,data.getString("library"),data.optString("stamp"),map,new PlexPaths(map));
+                    data.getString("grant"),section,data.getString("library"),data.optString("stamp"),map,new PlexPaths(map),remote,user,data.optString("profileName",""));
             result.renewal=data.optString("renewal");result.snapshot=raw;result.prefs=prefs;
             return result;
         }catch(JSONException|IOException|RuntimeException bad){return null;}
@@ -178,7 +199,7 @@ class PlexConfig {
     String detail(){
         if(retrying())return "Waiting for Plex. Wave will retry automatically while Music is open.";
         if(DENIED.equals(status))return "Plex needs permission again. Open Manage Plex to sign in.";
-        if(REVIEW.equals(status))return "Check the saved server, library and shared folders in Manage Plex.";
+        if(REVIEW.equals(status))return remote?"Check the selected profile and music library in Manage Plex.":"Check the saved server, library and shared folders in Manage Plex.";
         return "";
     }
     private void notifyStatus(String next){
@@ -199,7 +220,7 @@ class PlexConfig {
             notifyStatus(REVIEW);
         }else{
             // Requests for artwork, search and indexing share the same backoff.
-            retryAt=SystemClock.elapsedRealtime()+Math.min(120000L,5000L<<Math.min(failures++,5));
+            retryAt=SystemClock.elapsedRealtime()+Math.min(remote?20000L:120000L,5000L<<Math.min(failures++,5));
             notifyStatus(WAITING);
         }
     }
@@ -209,7 +230,7 @@ class PlexConfig {
     }
     private void validate(PlexHttp candidate)throws IOException{
         for(Section s:sections(candidate))if(section.equals(s.id)){
-            if(!mappings.keySet().equals(new HashSet<>(s.roots)))
+            if(!remote && !mappings.keySet().equals(new HashSet<>(s.roots)))
                 throw new CheckSetup("Plex folders changed. Review the Sonos folders in Settings.");
             revision=s.version;lastSection=SystemClock.elapsedRealtime();return;
         }
@@ -221,10 +242,10 @@ class PlexConfig {
         check();
         if(!canRenew())throw new PlexLink.SignInRequired();
         if(SystemClock.elapsedRealtime()<discoverAfter)throw new IOException("Waiting to retry Plex.");
-        discoverAfter=SystemClock.elapsedRealtime()+60000;
-        PlexLink.Server fresh=PlexLink.renew(clientId,renewalKey(),machine,base.startsWith("http://"));
+        discoverAfter=SystemClock.elapsedRealtime()+(remote?30000:60000);
+        PlexLink.Server fresh=PlexLink.renew(clientId,renewalKey(),machine,base.startsWith("http://"),remote);
         check();
-        PlexHttp candidate=new PlexHttp(fresh.base,fresh.token,clientId);
+        PlexHttp candidate=new PlexHttp(fresh.base,fresh.token,clientId,remote);
         if(!machine.equals(candidate.identity()))throw new IOException("Waiting for the saved Plex server.");
         check();
         try{validate(candidate);}
@@ -239,12 +260,29 @@ class PlexConfig {
         healthy();
         return candidate;
     }
+    boolean sameConnection(PlexConfig other){
+        return other!=null && key.equals(other.key) && clientId.equals(other.clientId);
+    }
+    // The catalogue and the foreground relay have separate lifetimes. When
+    // one rediscovers the server, the other can use the new address immediately.
+    private void adoptRenewal(){
+        if(!remote || prefs==null)return;
+        synchronized(PROFILES){
+            if(!enabled(prefs) || snapshot.equals(prefs.getString(PROFILE,"")))return;
+            PlexConfig newer=saved(prefs);
+            if(!sameConnection(newer))return;
+            base=newer.base;grant=newer.grant;renewal=newer.renewal;snapshot=newer.snapshot;
+            http=null;lastSection=-1;discoverAfter=0;
+        }
+        healthy();
+    }
     private synchronized PlexHttp connection()throws IOException{
         check();
+        adoptRenewal();
         if(!status.isEmpty() && (!retrying() || retryDelay()>0))throw new IOException(detail());
         if(http!=null && SystemClock.elapsedRealtime()-verified<120000)return http;
         try{
-            PlexHttp candidate=new PlexHttp(base,accessToken(),clientId);
+            PlexHttp candidate=new PlexHttp(base,accessToken(),clientId,remote);
             String identity;
             try{identity=candidate.identity();}
             catch(IOException unreachable){
@@ -300,6 +338,10 @@ class PlexConfig {
         catch(CheckSetup changed){failed(changed);throw changed;}
     }
     Element get(String path)throws IOException{return read(client->client.get(path));}
+    void download(String path,java.io.File destination)throws IOException{
+        if(!remote || !PlexHttp.audioPath(path))throw new IOException("Unsupported Plex audio.");
+        read(client->{client.download(path,destination);return null;});
+    }
     String art(String path){
         return path!=null && THUMB.matcher(path).matches()?ART+key+path:"";
     }

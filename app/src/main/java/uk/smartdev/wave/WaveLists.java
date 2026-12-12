@@ -18,15 +18,19 @@ import java.util.UUID;
 import uk.smartdev.wave.MusicCatalog.Entry;
 
 /**
- * Wave playlists live on the phone. Each row holds the actual track URI and
- * DIDL so a playlist survives a speaker switch or reordering of library pages.
+ * Wave playlists live on the phone. Each row holds a local track and DIDL
+ * or a profile-scoped Plex reference. Never persist a temporary relay URL.
  * Immutable snapshots also keep an in-progress play request stable during edits.
  */
 final class WaveLists extends SQLiteOpenHelper {
     static final int NAME_LIMIT=60;
     private static WaveLists instance;
     static synchronized WaveLists get(Context c) {
-        if (instance==null) instance=new WaveLists(c.getApplicationContext());
+        String scope=MusicHistory.scope(c);
+        if(instance==null || !instance.scope.equals(scope)){
+            if(instance!=null)instance.close();
+            instance=new WaveLists(c.getApplicationContext(),scope);
+        }
         return instance;
     }
 
@@ -43,7 +47,14 @@ final class WaveLists extends SQLiteOpenHelper {
     private LinkedHashMap<String,Listing> library;
     private volatile long version;
     long version(){return version;}
-    WaveLists(Context context) {super(context,"wave-lists.db",null,1);}
+    private final Context app;
+    private final String scope;
+    WaveLists(Context context) {this(context,MusicHistory.scope(context));}
+    private WaveLists(Context context,String scope) {
+        super(context,scope.isEmpty()?"wave-lists.db":"wave-lists-"+scope+".db",null,1);
+        app=context.getApplicationContext();
+        this.scope=scope;
+    }
     @Override public void onConfigure(SQLiteDatabase db) {
         db.setForeignKeyConstraintsEnabled(true);
     }
@@ -107,6 +118,8 @@ final class WaveLists extends SQLiteOpenHelper {
     /** Resolve the song that was pressed, even if its queue position has since changed.
      * No library scan or further request to the speaker is needed. Worker thread only. */
     static Entry fromQueue(Sonos.Item item,LibraryIndex index) {
+        Entry remote=MusicHistory.original(item.uri);
+        if(remote!=null)return remote;
         String uri=item.uri;
         if(!MusicHistory.library(uri))return null;
         Entry cached=index==null?null:index.trackFor(uri);
@@ -115,8 +128,8 @@ final class WaveLists extends SQLiteOpenHelper {
         String album=Sonos.first(cached==null?"":cached.album,item.album);
         String art=Sonos.first(cached==null?"":cached.art,item.art);
         int duration=cached==null || cached.duration<=0?item.duration:cached.duration;
-        // Queue IDs and provider metadata are transient. Use only a stable file path.
-        String id="S:"+uri.substring(12);
+        // Queue IDs and provider metadata are transient. Use only a stable track reference.
+        String id=MusicHistory.trackId(uri);
         return new Entry(id,title,artist,album,art,uri,"track",false,duration,cached==null?0:cached.track,
                 MusicHistory.metadata(id,title,artist,album,uri),cached==null?"":cached.genre,cached==null?0:cached.year);
     }
@@ -145,14 +158,24 @@ final class WaveLists extends SQLiteOpenHelper {
 
     /** One transaction for the whole album. First copy wins, including within a batch. */
     synchronized int add(String id,List<Entry> items) {
+        if(!scope.equals(MusicHistory.scope(app)))return 0;
         Listing current=find(id);
         if (current==null || items.isEmpty()) return 0;
         HashSet<String> seen=new HashSet<>();
         for (Entry track:current.tracks) seen.add(track.uri);
         ArrayList<Entry> tracks=new ArrayList<>(current.tracks);
-        for (Entry item:items)
-            if (item!=null && item.playable && !item.folder && "track".equals(item.kind)
-                    && seen.add(item.uri)) tracks.add(item);
+        for (Entry item:items) {
+            if(item==null || !item.playable || item.folder || !"track".equals(item.kind))continue;
+            if(item.uri.startsWith("http://")){
+                Entry remote=MusicHistory.original(item.uri);
+                if(remote!=null)item=remote;
+                // An expired PlexRelay URL contains a 24-byte random path.
+                // Other local playlist imports can include ordinary HTTP tracks.
+                else if(item.uri.matches("http://[0-9.]+:[0-9]+/[a-f0-9]{48}[.][a-z0-9]{2,5}"))continue;
+            }
+            if(item==null || !MusicHistory.belongs(scope,item.uri) || !seen.add(item.uri))continue;
+            tracks.add(MusicHistory.persistent(item,scope));
+        }
         int count=tracks.size()-current.tracks.size();
         if (count==0) return 0;
         SQLiteDatabase db=getWritableDatabase();

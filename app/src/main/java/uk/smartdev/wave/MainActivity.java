@@ -754,10 +754,16 @@ public final class MainActivity extends Activity {
         librarySettings.show();
     }
     PlexConfig activePlex(){return music==null?null:music.config;}
-    // Rebuild the browser alone. The room, player, queue, history and monitoring service stay live.
+    // Switching a local catalogue keeps speaker playback live. A remote
+    // session must stop serving files when its profile is no longer selected.
     boolean selectLibrary(PlexConfig next,boolean forget){
         if(music!=null && music.changing){
             music.tell("Finish adding the current selection, then switch libraries.");return false;
+        }
+        PlexConfig old=PlexConfig.enabled(house.prefs)?PlexConfig.saved(house.prefs):null;
+        if(old!=null && old.remote && (!old.sameConnection(next))){
+            PlexMusicService.end(this);
+            MusicWatch.end(this);
         }
         if(next==null)PlexConfig.disable(house.prefs,forget);
         else next.use(house.prefs);
@@ -822,7 +828,7 @@ public final class MainActivity extends Activity {
                     }
                     break;
                 case 4:
-                    new AlertDialog.Builder(this).setTitle("Wave 2.8.0")
+                    new AlertDialog.Builder(this).setTitle("Wave 2.9.0")
                             .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nWave is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();

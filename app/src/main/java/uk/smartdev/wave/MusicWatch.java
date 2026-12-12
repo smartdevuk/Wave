@@ -33,7 +33,6 @@ public final class MusicWatch extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile Session session;
-    private MusicHistory history;
 
     static void start(Context c,Room r) {
         if (r==null || !r.id.equals(r.coordinator) || !Sonos.privateIp(r.ip)
@@ -57,14 +56,13 @@ public final class MusicWatch extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
-        history=MusicHistory.get(this);
         NotificationChannel channel=new NotificationChannel(CHANNEL,"Music listening history",NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
         getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
 
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
-        if (intent==null || !history.enabled()) {
+        if (intent==null || !MusicHistory.get(this).enabled()) {
             finishSession();
             return START_NOT_STICKY;
         }
@@ -85,7 +83,7 @@ public final class MusicWatch extends Service {
         Room room=new Room(id,intent.getStringExtra("room"),ip,id);
         Session old=session;
         Session next=new Session(token,room);
-        if (old!=null && old.room.id.equals(room.id)) next.counter=old.counter;
+        if (old!=null && old.history==next.history && old.room.id.equals(room.id)) next.counter=old.counter;
         session=next;
         main.removeCallbacksAndMessages(null);
         try {
@@ -131,6 +129,7 @@ public final class MusicWatch extends Service {
     private final class Session implements Runnable {
         final int token;
         final Room room;
+        final MusicHistory history=MusicHistory.get(MusicWatch.this);
         final long started=SystemClock.elapsedRealtime();
         MusicHistory.Counter counter=new MusicHistory.Counter();
         long lastResponse=started, lastAdvance=started;
@@ -163,6 +162,7 @@ public final class MusicWatch extends Service {
         }
 
         private long poll() throws IOException {
+            if (!history.current())return -1;
             if (House.local(MusicWatch.this).isEmpty())throw new IOException();
             long revision=history.version();
             Now n=Sonos.now(room.ip);
@@ -178,6 +178,13 @@ public final class MusicWatch extends Service {
                 counter.sample(null,now);
                 return now-lastAdvance<18000?5500:-1;
             }
+            // This worker owns its Now snapshot. Count a replay by its stable
+            // library identity, irrespective of this session's temporary HTTP URL.
+            Entry remote=MusicHistory.original(n.trackUri);
+            if(remote!=null){
+                n.trackUri=remote.uri;
+                if(n.duration<=0)n.duration=remote.duration;
+            }
             if ("PLAYING".equals(n.state) && MusicHistory.library(n.trackUri) &&
                     (n.position!=lastPosition || !n.trackUri.equals(lastTrack))) {
                 lastAdvance=now;
@@ -188,7 +195,7 @@ public final class MusicWatch extends Service {
                     !MusicHistory.library(n.trackUri)) return -1;
             if (now-lastAdvance>=("PLAYING".equals(n.state)?105000:300000)) return -1;
             if (counter.sample(n,now)) {
-                Entry e=metadata(n);
+                Entry e=remote==null?metadata(n):remote;
                 if (e!=null && active()) history.record(e,System.currentTimeMillis(),revision);
             }
             return n.state.startsWith("PAUSED")?20000:counter.delay(n);
@@ -206,7 +213,7 @@ public final class MusicWatch extends Service {
                 } catch (IOException ignored) { /* Position metadata is still usable. */ }
             }
             if (n.title.isEmpty())return null;
-            return new Entry("S:"+n.trackUri.substring(12),n.title,n.artist,n.album,
+            return new Entry(MusicHistory.trackId(n.trackUri),n.title,n.artist,n.album,
                     n.art,n.trackUri,"track",false,n.duration,0);
         }
     }

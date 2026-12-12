@@ -191,7 +191,8 @@ public class PlexIndexTest {
             await(()->!blocked.state().busy);
             assertEquals(9,blocked.state().unmapped);
             assertFalse(blocked.state().complete);
-            assertTrue(blocked.state().error.contains("Sonos share"));
+            assertTrue(blocked.state().error.contains("No playable Plex tracks"));
+            assertTrue(blocked.state().error.contains("shared folders"));
             assertTrue(blocked.search("Offshare",MusicCatalog.TRACKS,10).isEmpty());
         }finally{blocked.close();}
     }

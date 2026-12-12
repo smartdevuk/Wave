@@ -117,7 +117,7 @@ final class MusicScreen {
                 s.busy && !s.tracksComplete?s.total>0?count+String.format(Locale.UK," / %,d",s.total):"Indexing…":
                 s.unmapped>0?String.format(Locale.UK,"%,d unavailable",s.unmapped):
                 !s.error.isEmpty()?"Check server":count+" tracks";
-        sourceLabel.setText("Plex  ·  "+detail);
+        sourceLabel.setText((config.remote?"Plex remote":"Plex")+"  ·  "+detail);
     }
 
     // One timer for the visible Music tab. Never repeat a play or queue
@@ -269,7 +269,7 @@ final class MusicScreen {
         if (item.folder) navigate(new Place(item.title,item.id,"",item));
         else if (item.playable && hub.adding()) hub.add(item);
         else if (item.playable) play(item,false,0);
-        else tell(item.id.startsWith("plex:")?"No matching Sonos file. Check the shared folders in Music source.":
+        else tell(config!=null && config.remote?"This Plex track has no supported audio file.":item.id.startsWith("plex:")?"No matching Sonos file. Check the shared folders in Music source.":
                 "This item has no playable link. Check the music library in Sonos.");
     }
     private void page(Place p,int offset) {
@@ -400,6 +400,7 @@ final class MusicScreen {
             tell("Check the selected room and try again."); return;
         }
         if (!item.playable) {tell("Choose a track to play.");return;}
+        if(PlexCatalog.remoteUri(item.uri)){hub.remoteTrack(item,append);return;}
         if(item.folder && item.id.startsWith("plex:")){
             hub.plexFolder(item,append,Math.max(0,at-1));return;
         }
