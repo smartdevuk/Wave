@@ -14,9 +14,9 @@
 
 ## Install or update
 
-You’ll need Android 10 or later. Open the downloaded APK and choose **Install** on a new phone or **Update** if Wave is already installed. Use the official Sonos app to set up speakers, add music services and install firmware updates.
+You’ll need Android 10 or later. Open the downloaded APK and choose **Install** or **Update**. Use the official Sonos app to set up speakers, add music services and install firmware updates.
 
-**Wave is now SoYes.** Version 3 brings a dark interface with mint controls, photographic Quick Play tiles and the same visual style as the desktop apps. We kept the original Android package and signing certificate so you can update directly from the published Wave builds. **Keep Wave installed** to retain playlists, podcast subscriptions, downloads, listening history and Plex settings. If Android rejects the update, [check the installation notes](GUIDE.md#install-or-update) before deleting any data.
+To keep your playlists, subscriptions, downloads, listening history and Plex settings, install updates over your existing app. If Android rejects an update, [check the installation notes](GUIDE.md#install-or-update) before deleting any data.
 
 ## Pick a room and a song
 
@@ -67,7 +67,7 @@ python3 tools/fetch_covers.py
 
 The local build produces `out/SoYes.apk` signed with your own key. Test it on a separate device or emulator if you have the published release installed. See [build instructions](GUIDE.md#building) and [Android tests](GUIDE.md#verification).
 
-## Credits and previous releases
+## Credits
 
 SoYes is independent of Sonos and Plex. Local controls depend on speaker firmware and network settings. Screenshots show simulated rooms and listening data.
 
@@ -76,5 +76,3 @@ SoYes is independent of Sonos and Plex. Local controls depend on speaker firmwar
 - [UK Top 10 data, Wikipedia contributors and CC BY-SA 4.0 attribution](app/src/main/assets/charts/SOURCES.md)
 - [All-time Spotify album chart snapshot and Kworb attribution](app/src/main/assets/charts/ALBUMS.md)
 - [Apple Music UK Top 100 feed](https://rss.marketingtools.apple.com/api/v2/gb/music/most-played/100/songs.json)
-
-The repository keeps its original name so existing links still work. [Earlier Wave APKs](downloads/) · [Wave 2.7 video with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [Wave 2.7 animation](media/demo.gif)

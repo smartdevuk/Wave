@@ -8,7 +8,7 @@
 
 Download the APK on a phone running Android 10 or later. Open it in your browser’s downloads or the Files app. On a first install, choose **Install**. If Android asks, allow the app you used to open the APK to install it. You can turn that permission off again afterwards.
 
-**Already using Wave?** Open the SoYes APK and choose **Update**. Leave Wave installed. SoYes uses the same Android package (`uk.smartdev.wave`) and signing certificate as the Wave 2.3 through 2.10 builds in this repository. Android updates the existing installation, preserving your playlists, play counts, subscriptions, downloads and Plex preferences. The app appears as **SoYes** in the launcher. Existing playlist names stay as you saved them.
+When updating, open the new APK and choose **Update**. Leave the existing app installed to keep your playlists, play counts, subscriptions, downloads and Plex preferences.
 
 If the update fails, check the APK against the published [SHA-256 checksums](downloads/SHA256SUMS). An independently signed build cannot update a release signed with a different key. Keep the existing app and its data until you have a compatible update. OPML exports preserve subscriptions only.
 
@@ -84,25 +84,25 @@ For songs, open **Settings & help → Sonos waveforms** and choose either method
 
 1. Save [build_waveforms.py](https://github.com/smartdevuk/Wave/raw/refs/heads/main/tools/build_waveforms.py) on a computer with Python 3.9 or later and FFmpeg available on the command line.
 2. In that folder, run the appropriate command below, replacing the example path with your music share. Use the share root. If your files are under `\\server\media\Music` and you scan only the Music subfolder, add `--prefix Music` so the paths match Sonos.
-3. Copy just `Wave.waveforms` to your phone. In **Settings & help → Sonos waveforms → Import file**, tap **Choose file**. A successful import replaces previous measurements. Reopen **Import file** to remove or replace them.
+3. Copy just `SoYes.waveforms` to your phone. In **Settings & help → Sonos waveforms → Import file**, tap **Choose file**. A successful import replaces previous measurements. Reopen **Import file** to remove or replace them.
 
 On Windows, run
 
 ```powershell
-py build_waveforms.py "\\server\Music" -o Wave.waveforms
+py build_waveforms.py "\\server\Music" -o SoYes.waveforms
 ```
 
 On Linux or macOS, run
 
 ```sh
-python3 build_waveforms.py "/mnt/music" -o Wave.waveforms
+python3 build_waveforms.py "/mnt/music" -o SoYes.waveforms
 ```
 
 The first pass reads every supported song and may take hours. Keep the adjacent `.cache` file on the computer and run the same command to resume or pick up changes. Use `--jobs 2` to reduce the load. The import file stores hashed relative paths, durations and loudness measurements. It contains no audio. A 50,000-song file is about 14.6 MB. Keep it private. Matching requires the same folders below the share and a track duration within two seconds.
 
 ## Podcasts
 
-Search by show name, paste an RSS or Atom feed link, or choose **Import subscriptions**. The menu offers OPML import and export. The suggested export name is `SoYes-subscriptions.opml`. You can still import OPML files exported by Wave. OPML transfers subscriptions only. Listening history, bookmarks and downloads stay on the device. Keep exported files private if feeds use access tokens.
+Search by show name, paste an RSS or Atom feed link, or choose **Import subscriptions**. The menu offers OPML import and export. The suggested export name is `SoYes-subscriptions.opml`. OPML transfers subscriptions only. Listening history, bookmarks and downloads stay on the device. Keep exported files private if feeds use access tokens.
 
 Each episode can have its own cover. The episode list, Up next, Downloads, details and player use publisher images with the show cover or an icon as fallback. Tap a thumbnail to play and the title for notes. Refresh a show to pick up new artwork from the publisher. Thumbnails load as you scroll and are cached in memory.
 
@@ -164,7 +164,7 @@ SoYes uses the file size and song duration to choose an initial buffer between 6
 
 **For a new phone**, choose **Sign in** during setup. SoYes remembers the profile, server identity, library and chosen playback method. Ordinary reboots do not require selecting a server or entering a PIN again. **Manual** setup is local only and lacks account-based renewal.
 
-**Already using Plex in Wave 2.7?** Install the update over the existing app. Your saved connection still works. To add automatic renewal, select Plex as the music source, open **Settings & help → Music source → Manage Plex → Enable automatic renewal**, approve in the browser and tap **Continue**. SoYes checks the same server, music library and folders before saving the change. You can cancel without losing the old connection.
+To enable automatic renewal for an existing connection, select Plex as the music source, open **Settings & help → Music source → Manage Plex → Enable automatic renewal**, approve in the browser and tap **Continue**. SoYes checks the same server, music library and folders before saving the change. You can cancel without losing the old connection.
 
 * **Server restarting.** If SoYes can’t reach Plex, leave Music open. The Plex label shows **Retrying…**. Retries start after five seconds and back off to about 20 seconds for remote libraries or two minutes for local libraries. Library checks resume when you return to Music. Active remote playback has its own background retries. SoYes retries reads and resumes indexing without repeating queue or play commands. Direct playback still needs the local share.
 * **Address changed or server access expired.** Browser setup lets SoYes ask Plex for fresh access and the current address of the same server. This step needs internet access. SoYes first tries the saved address. Local playback can continue without internet access. A secure connection stays secure.
@@ -179,7 +179,7 @@ SoYes checks the server’s identity before using saved access. If you approve l
 
 Tap the magnifier and type a few letters. **All** looks across artists, tracks and albums. A query can combine part of a title and an artist. Narrow the results with a filter, or swipe the filter row for more categories. Hold a track or album, or tap **+**, to add it to a playlist.
 
-The first visit starts a background index of tracks, artists and albums. SoYes can reuse a recent, complete cache from Wave 2.2 after checking it against the speaker. The first scan of a large collection can take several minutes. Continue listening or switch tabs while results fill in. On later launches SoYes checks the selected source and can resume at the last saved page. Indexing can pause if Android stops the app. The index stays in SoYes’s private storage and contains metadata, paths and artwork references. It does not copy the music itself.
+The first visit starts a background index of tracks, artists and albums. The first scan of a large collection can take several minutes. Continue listening or switch tabs while results fill in. On later launches SoYes checks the selected source and can resume at the last saved page. Indexing can pause if Android stops the app. The index stays in SoYes’s private storage and contains metadata, paths and artwork references. It does not copy the music itself.
 
 Search uses this index on the phone. While it is incomplete, SoYes may also send the query directly to the selected library. Extra categories such as genres and imported playlists use that source. Chart comparisons stay on the phone. No library search text, file paths or listening history go to a chart provider.
 
@@ -187,7 +187,7 @@ Search uses this index on the phone. While it is incomplete, SoYes may also send
 
 ### Album artwork
 
-SoYes tries the cover supplied by the selected library first. If it is missing or fails to load, SoYes checks the local index for the same file, album and other tracks with matching artist and album tags. The library, playlists, rankings and Sonos player all use this fallback. The index from Wave 2.3 upgrades on the phone.
+SoYes tries the cover supplied by the selected library first. If it is missing or fails to load, SoYes checks the local index for the same file, album and other tracks with matching artist and album tags. The library, playlists, rankings and Sonos player all use this fallback.
 
 **Album picks** has built-in covers for all 100 chart entries. A tile can show its backup thumbnail while the library responds. A usable library cover replaces it. Your library determines which albums appear. With three matches you see three albums. With 20 matches you see eight at a time. Shuffle the shelf to change the selection, or tap **Global top 100 → Sources** for the original listings.
 
