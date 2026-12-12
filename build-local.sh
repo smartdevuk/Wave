@@ -12,7 +12,7 @@ mkdir -p out/{classes,gen,dex}
 "$bt/aapt2" compile --dir "$src/res" -o "$out/res.zip"
 sed 's/<manifest /<manifest package="uk.smartdev.wave" /' "$src/AndroidManifest.xml" > "$out/AndroidManifest.xml"
 "$bt/aapt2" link -o "$out/resources.apk" -I "$platform" --min-sdk-version 29 --target-sdk-version 35 \
-  --version-code 12 --version-name 2.9.1 --manifest "$out/AndroidManifest.xml" \
+  --version-code 13 --version-name 2.10.0 --manifest "$out/AndroidManifest.xml" \
   --java "$out/gen" -A "$src/assets" "$out/res.zip"
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$platform:$bt/core-lambda-stubs.jar" -classpath "app/libs/*" \
   -d "$out/classes" $(find "$src/java" "$out/gen" -name '*.java')

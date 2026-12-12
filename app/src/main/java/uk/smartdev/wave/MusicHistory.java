@@ -81,7 +81,6 @@ final class MusicHistory {
         if (enabled()==value) return;
         settings.edit().putBoolean("enabled",value).apply();
         ++version;
-        if (!value) MusicWatch.end(app);
     }
 
     synchronized void clear() {

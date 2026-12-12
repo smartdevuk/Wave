@@ -3,6 +3,7 @@ package uk.smartdev.wave;
 import android.app.*;
 import android.content.*;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
 import android.media.*;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -10,6 +11,7 @@ import android.os.*;
 import android.widget.Toast;
 
 import java.io.IOException;
+import uk.smartdev.wave.PodService.Buttons;
 import uk.smartdev.wave.Sonos.Room;
 import uk.smartdev.wave.PodcastStore.Episode;
 
@@ -20,9 +22,12 @@ import uk.smartdev.wave.PodcastStore.Episode;
 public final class RemotePodService extends Service {
     private static final String CHANNEL="podcast_sonos";
     private static final String START="remote.begin", PAUSE="remote.pause", PLAY="remote.play",
-            STOP="remote.end", TOKEN="route";
+            STOP="remote.end", TOKEN="route", DOWN="remote.quieter", UP="remote.louder";
     private static final int ID=65;
     private static volatile int request=(int)SystemClock.elapsedRealtime();
+    // PodPlayer changes output synchronously on the main thread. Keep this
+    // foreground service alive when its own Previous or Next starts an episode.
+    private static RemotePodService advancing;
     private volatile int route;
     private volatile boolean running;
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -33,7 +38,9 @@ public final class RemotePodService extends Service {
     private VolumeProvider volume;
     private PowerManager.WakeLock lock;
     private int level=-1, pending;
-    private boolean writing;
+    private boolean writing,navigating;
+    private Bitmap cover;
+    private Buttons buttons;
     private long renewed, lastState;
     private String lastLabel="";
     private int lastPlayback=-1, lastDuration=-1;
@@ -53,6 +60,7 @@ public final class RemotePodService extends Service {
 
     static void start(Context c) {
         int token=++request;
+        if (advancing!=null) {advancing.begin(token);return;}
         try {
             c.startForegroundService(new Intent(c,RemotePodService.class).setAction(START).putExtra(TOKEN,token));
         } catch (RuntimeException denied) {
@@ -62,6 +70,7 @@ public final class RemotePodService extends Service {
 
     static void end(Context c) {
         request++;
+        if (advancing!=null) return;
         try { c.stopService(new Intent(c,RemotePodService.class)); }
         catch (RuntimeException ignored) {}
     }
@@ -85,26 +94,80 @@ public final class RemotePodService extends Service {
             return START_NOT_STICKY;
         }
         String action=i.getAction();
-        if (START.equals(action)) {
-            release();
-            running=true; route=token;
-            knownLevel();
-            attachControls(token);
-            try {
-                startForeground(ID,notification(label()),ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-                refresh.run();
-            } catch (RuntimeException denied) {
-                release();
-                stopSelfResult(id);
-                Toast.makeText(this,"Background podcast controls are unavailable.",Toast.LENGTH_SHORT).show();
-            }
-        } else if (!active()) stopSelfResult(id);
-        else if (STOP.equals(action)) player.endRemote();
-        else if (!player.busy) {
-            if (PAUSE.equals(action) && player.playing) player.pause();
-            else if (PLAY.equals(action) && !player.playing) player.toggle();
-        }
+        if (START.equals(action)) begin(token);
+        else if (!active()) stopSelfResult(id);
+        else perform(token,action);
         return START_NOT_STICKY;
+    }
+
+    private void begin(int token) {
+        release();
+        running=true; route=token;
+        knownLevel();
+        attachControls(token);
+        buttons=new Buttons(player,!player.busy);
+        try {
+            startForeground(ID,notification(label()),ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            refresh.run();
+        } catch (RuntimeException denied) {
+            release();
+            stopSelf();
+            Toast.makeText(this,"Background podcast controls are unavailable.",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Episode item=player.current;
+        MediaCover.load(this,item.art,item.showArt,image->{
+            if (active() && token==route && player.current==item) {cover=image;publish(true);}
+        });
+    }
+
+    private void perform(int token,String action){
+        if (!active() || token!=route) return;
+        if (STOP.equals(action)) {player.endRemote();return;}
+        if (player.busy) return;
+        if (PAUSE.equals(action) && player.playing) player.pause();
+        else if (PLAY.equals(action) && !player.playing) player.toggle();
+        else if (Buttons.REW.equals(action)) player.seek(player.position-15);
+        else if (Buttons.FWD.equals(action)) player.seek(player.position+30);
+        else if (Buttons.PREVIOUS.equals(action)) advance(false);
+        else if (Buttons.NEXT.equals(action)) advance(true);
+        else if (DOWN.equals(action)) adjust(-1);
+        else if (UP.equals(action)) adjust(1);
+    }
+
+    private void advance(boolean forward) {
+        if (navigating || !(forward?player.hasNextEpisode():player.hasPreviousEpisode())) return;
+        int token=route;
+        Episode episode=player.current;
+        Room room=player.target;
+        navigating=true;
+        // A TV or another player may have taken over between status polls.
+        house.control.execute(()->{
+            boolean owned=false;
+            try {
+                owned=matches(token,episode,room) && !House.local(this).isEmpty() &&
+                        player.ownsRemote(Sonos.currentUri(room.ip));
+            } catch (IOException | RuntimeException unavailable) {}
+            boolean allowed=owned;
+            main.post(()->{
+                if (token!=route) return;
+                navigating=false;
+                if (!allowed || !matches(token,episode,room) || player.busy) return;
+                advancing=this;
+                try {
+                    if (forward) player.nextEpisode();
+                    else player.previousEpisode();
+                } finally { advancing=null; }
+            });
+        });
+    }
+
+    private void adjust(int direction) {
+        if (direction!=1 && direction!=-1) return;
+        try { if (audio!=null && audio.getMode()!=AudioManager.MODE_NORMAL) return; }
+        catch (RuntimeException denied) { return; }
+        pending=Math.max(-10,Math.min(10,pending+direction*2));
+        if (!writing) send();
     }
 
     private void attachControls(int token) {
@@ -112,23 +175,21 @@ public final class RemotePodService extends Service {
             volume=new VolumeProvider(VolumeProvider.VOLUME_CONTROL_RELATIVE,100,Math.max(0,level)) {
                 @Override public void onAdjustVolume(int direction) {
                     main.post(()->{
-                        if (!active() || route!=token || player.busy || (direction!=1 && direction!=-1)) return;
-                        try { if (audio!=null && audio.getMode()!=AudioManager.MODE_NORMAL) return; }
-                        catch (RuntimeException denied) { return; }
-                        pending=Math.max(-10,Math.min(10,pending+direction*2));
-                        if (!writing) send();
+                        if (active() && route==token && !player.busy) adjust(direction);
                     });
                 }
             };
             session=new MediaSession(this,"Wave podcast on Sonos");
             session.setCallback(new MediaSession.Callback() {
                 private boolean current() { return active() && route==token; }
-                @Override public void onPause() { if (current() && !player.busy && player.playing) player.pause(); }
-                @Override public void onPlay() { if (current() && !player.busy && !player.playing) player.toggle(); }
-                @Override public void onStop() { if (current()) player.endRemote(); }
-                @Override public void onCustomAction(String action,Bundle extras) {
-                    if (STOP.equals(action)) onStop();
-                }
+                @Override public void onPause() { perform(token,PAUSE); }
+                @Override public void onPlay() { perform(token,PLAY); }
+                @Override public void onStop() { perform(token,STOP); }
+                @Override public void onSkipToNext() { perform(token,Buttons.NEXT); }
+                @Override public void onSkipToPrevious() { perform(token,Buttons.PREVIOUS); }
+                @Override public void onRewind() { perform(token,Buttons.REW); }
+                @Override public void onFastForward() { perform(token,Buttons.FWD); }
+                @Override public void onCustomAction(String action,Bundle extras) { perform(token,action); }
                 @Override public void onSeekTo(long ms) {
                     if (current() && !player.busy && ms>=0 && ms/1000L<Integer.MAX_VALUE) player.seek((int)(ms/1000L));
                 }
@@ -188,12 +249,31 @@ public final class RemotePodService extends Service {
                 .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
                 .setCategory(Notification.CATEGORY_TRANSPORT);
         if (Build.VERSION.SDK_INT>=31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
-        if (!player.busy) b.addAction(player.playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
-                player.playing?"Pause":"Play",command(player.playing?PAUSE:PLAY));
-        b.addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",command(STOP));
+        if (cover!=null) b.setLargeIcon(cover);
+        // Android 13+ takes actions from PlaybackState. Keep the original
+        // stop action on the fallback notification and during buffering.
+        boolean modern=Build.VERSION.SDK_INT>=33 && session!=null;
+        boolean legacyVolume=!modern && player.playing && !player.busy;
+        if (!player.busy) {
+            if (!modern) buttons.left(b,command(buttons.previous?Buttons.PREVIOUS:Buttons.REW));
+            b.addAction(player.playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
+                    player.playing?"Pause":"Play",command(player.playing?PAUSE:PLAY));
+            if (!modern) buttons.right(b,command(buttons.next?Buttons.NEXT:Buttons.FWD));
+        }
+        if (legacyVolume) {
+            b.addAction(R.drawable.ic_volume_down,volumeName(false),command(DOWN));
+            b.addAction(R.drawable.ic_volume_up,volumeName(true),command(UP));
+        } else b.addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",command(STOP));
+        if (!player.busy && modern) {
+            buttons.left(b,command(buttons.previous?Buttons.PREVIOUS:Buttons.REW));
+            buttons.right(b,command(buttons.next?Buttons.NEXT:Buttons.FWD));
+        }
         if (session!=null) b.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
-                .setShowActionsInCompactView(player.busy?new int[]{0}:new int[]{0,1}));
+                .setShowActionsInCompactView(player.busy?new int[]{0}:modern?new int[]{2,0,3}:new int[]{0,1,2}));
         return b.build();
+    }
+    private String volumeName(boolean up){
+        return (up?"Volume up · ":"Volume down · ")+player.target.name;
     }
     private void publish(boolean force) {
         String label=label();
@@ -202,20 +282,32 @@ public final class RemotePodService extends Service {
         boolean changed=force || !label.equals(lastLabel) || state!=lastPlayback || player.duration!=lastDuration;
         long now=SystemClock.elapsedRealtime();
         if (!changed && now-lastState<6000) return;
+        Buttons available=new Buttons(player,!player.busy);
+        changed|=available.previous!=buttons.previous || available.next!=buttons.next;
+        buttons=available;
         if (session!=null) {
             try {
                 if (level>=0 && volume.getCurrentVolume()!=level) volume.setCurrentVolume(level);
-                if (changed) session.setMetadata(new MediaMetadata.Builder()
-                        .putString(MediaMetadata.METADATA_KEY_TITLE,player.current.title)
-                        .putString(MediaMetadata.METADATA_KEY_ARTIST,label)
-                        .putString(MediaMetadata.METADATA_KEY_ALBUM,player.current.show)
-                        .putLong(MediaMetadata.METADATA_KEY_DURATION,player.duration>0?player.duration*1000L:-1L).build());
-                long actions=PlaybackState.ACTION_STOP;
-                if (!player.busy) actions|=PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|
-                        PlaybackState.ACTION_PLAY_PAUSE|PlaybackState.ACTION_SEEK_TO;
-                session.setPlaybackState(new PlaybackState.Builder().setActions(actions)
-                        .addCustomAction(STOP,"Stop",android.R.drawable.ic_menu_close_clear_cancel)
-                        .setState(state,player.position*1000L,player.playing?1f:0f).build());
+                if (changed) {
+                    MediaMetadata.Builder metadata=new MediaMetadata.Builder()
+                            .putString(MediaMetadata.METADATA_KEY_TITLE,player.current.title)
+                            .putString(MediaMetadata.METADATA_KEY_ARTIST,label)
+                            .putString(MediaMetadata.METADATA_KEY_ALBUM,player.current.show)
+                            .putLong(MediaMetadata.METADATA_KEY_DURATION,player.duration>0?player.duration*1000L:-1L);
+                    if (cover!=null) metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,cover);
+                    session.setMetadata(metadata.build());
+                }
+                PlaybackState.Builder playback=new PlaybackState.Builder()
+                        .setActions(PlaybackState.ACTION_STOP|(player.busy?0L:buttons.actions()))
+                        .setState(state,player.position*1000L,player.playing?1f:0f);
+                if (!player.busy) buttons.fill(playback);
+                // Five visible controls. Pausing frees space to end the session.
+                if (player.playing && !player.busy) {
+                    playback.addCustomAction(DOWN,volumeName(false),R.drawable.ic_volume_down);
+                    playback.addCustomAction(UP,volumeName(true),R.drawable.ic_volume_up);
+                }
+                playback.addCustomAction(STOP,"Stop",android.R.drawable.ic_menu_close_clear_cancel);
+                session.setPlaybackState(playback.build());
             } catch (RuntimeException unavailable) { releaseSession(); }
         }
         if (changed) {
@@ -294,7 +386,8 @@ public final class RemotePodService extends Service {
         main.removeCallbacksAndMessages(null);
         releaseSession();
         power(false);
-        writing=false;
+        writing=navigating=false;
+        cover=null;
         lastLabel="";
         level=-1;pending=0;
     }

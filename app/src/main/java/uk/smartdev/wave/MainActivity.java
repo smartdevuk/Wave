@@ -178,7 +178,9 @@ public final class MainActivity extends Activity {
         gap(page,8);
         roomList=col(); page.addView(roomList);
         bottomBar(shell);
-        chooseTab(tileStart?0:saved!=null?saved.getInt("tab",0):getIntent().getBooleanExtra("podcast",false)?2:getIntent().getBooleanExtra("music",false)?3:0);
+        boolean speaker=saved==null && openSonosRoom(getIntent());
+        chooseTab(tileStart?0:saved!=null?saved.getInt("tab",0):speaker?1:
+                getIntent().getBooleanExtra("podcast",false)?2:getIntent().getBooleanExtra("music",false)?3:0);
         if(tab==2 && saved==null && getIntent().getBooleanExtra("podcast",false))podcasts.nowPlaying();
         render();
     }
@@ -701,9 +703,18 @@ public final class MainActivity extends Activity {
         super.onPostResume();resumed=true;tileIfReady();
     }
     @Override protected void onPause(){resumed=false;super.onPause();}
+    private boolean openSonosRoom(Intent intent){
+        if(!MusicWatch.fromPlayer(intent))return false;
+        String id=intent.getStringExtra("room");
+        Room room=house.find(id);
+        if(room!=null && room.id.equals(room.coordinator) && !room.id.equals(house.selected))
+            house.choose(room.id);
+        return true;
+    }
     @Override protected void onNewIntent(Intent i){
         super.onNewIntent(i);setIntent(i);
         if(WaveTile.consume(i)){tileStart=true;showMixer();tileIfReady();}
+        if(openSonosRoom(i))showSonos();
         if(i.getBooleanExtra("podcast",false))openPodcastPlayer();
         if(i.getBooleanExtra("music",false))chooseTab(3);
     }
@@ -828,7 +839,7 @@ public final class MainActivity extends Activity {
                     }
                     break;
                 case 4:
-                    new AlertDialog.Builder(this).setTitle("Wave 2.9.1")
+                    new AlertDialog.Builder(this).setTitle("Wave 2.10.0")
                             .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nWave is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();
@@ -933,6 +944,7 @@ public final class MainActivity extends Activity {
         try {
             if(PodPlayer.get(this).remote) PodPlayer.get(this).detach();
             Presets.remember(house);
+            MusicWatch.end(this);
             startForegroundService(new Intent(this,StreamService.class).putExtra("grant",data)
                     .putExtra("id",r.id).putExtra("ip",r.ip).putExtra("name",r.name));
             main.postDelayed(()->{starting=false; if (visible) audio();},1800);

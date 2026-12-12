@@ -17,6 +17,7 @@ import java.lang.ref.WeakReference;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 
 /** Speaker and podcast images live in memory. Optional album lookups have a separate cache. */
 final class Artwork {
@@ -60,7 +61,7 @@ final class Artwork {
         albums.put(view,album);
         bind(view,item.art,null,0,album);
     }
-    private static Bitmap bundled(Context app,PopularAlbums.Cover cover){
+    static Bitmap bundled(Context app,PopularAlbums.Cover cover){
         if(cover==null)return null;
         Bitmap hit=cache.get(cover.file());
         if(hit!=null)return hit;
@@ -130,6 +131,9 @@ final class Artwork {
     // A successfully decoded tracking pixel or transparent placeholder is not a cover.
     private static boolean blankPick(Album album,Bitmap bitmap){
         if(album==null || album.pick==null || bitmap==null)return false;
+        return blank(bitmap);
+    }
+    static boolean blank(Bitmap bitmap){
         if(Math.min(bitmap.getWidth(),bitmap.getHeight())<=2)return true;
         if(!bitmap.hasAlpha())return false;
         for(int y=1;y<10;y++)for(int x=1;x<10;x++)
@@ -159,6 +163,28 @@ final class Artwork {
 
     private static String clean(String url) {
         return url==null || url.length()>16384 ? "" : url.trim();
+    }
+
+    // A media session has no visible View, but should share image requests,
+    // validation and the memory cache with the library and podcast screens.
+    static void forMedia(String url,PlexConfig config,Consumer<Bitmap> done){
+        Bitmap hit=cache.get(url);
+        if(hit!=null){done.accept(hit);return;}
+        Long retry=failures.get(url);
+        if(retry!=null && retry>SystemClock.elapsedRealtime()){done.accept(null);return;}
+        Job job=jobs.get(url);
+        if(job==null){
+            job=new Job(url,config);
+            jobs.put(url,job);
+            waiting.addFirst(job);
+        }
+        job.size=Math.max(job.size,256);
+        job.media.add(done);
+        drain();
+    }
+
+    static Bitmap cachedAlbum(String artist,String title){
+        return cache.get("album\n"+artist+"\n"+title);
     }
 
     // The screens use scrollable layouts, including rows well below the fold.
@@ -347,7 +373,7 @@ final class Artwork {
                     if (v!=null && v.isAttachedToWindow()) r.onViewAttachedToWindow(v);
                 }
             }
-            if (job.requests.isEmpty()) jobs.remove(job.url);
+            if (job.requests.isEmpty() && job.media.isEmpty()) jobs.remove(job.url);
             else { active++; pool.execute(job); }
         }
     }
@@ -355,6 +381,7 @@ final class Artwork {
     private static final class Job implements Runnable {
         final String url;
         final List<Request> requests=new ArrayList<>();
+        final List<Consumer<Bitmap>> media=new ArrayList<>();
         volatile int size=128;
         final PlexConfig config;
         Job(String url,PlexConfig config) { this.url=url; this.config=config; }
@@ -369,6 +396,7 @@ final class Artwork {
                 if (result!=null) { cache.put(url,result); failures.remove(url); }
                 else failures.put(url,SystemClock.elapsedRealtime()+60000L);
                 for (Request r:new ArrayList<>(requests)) r.finish(r.target.get(),result);
+                for(Consumer<Bitmap> subscriber:media)subscriber.accept(result);
                 drain();
             });
         }
@@ -415,7 +443,7 @@ final class Artwork {
             HttpURLConnection h=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);
             h.setConnectTimeout(4500); h.setReadTimeout(6500);
             h.setInstanceFollowRedirects(false); h.setUseCaches(false);
-            h.setRequestProperty("User-Agent","Wave/2.9.1 (Android podcast and Sonos player)");
+            h.setRequestProperty("User-Agent","Wave/2.10.0 (Android podcast and Sonos player)");
             h.setRequestProperty("Accept","image/*");
             try {
                 int response=h.getResponseCode();

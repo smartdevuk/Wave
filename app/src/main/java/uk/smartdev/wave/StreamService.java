@@ -8,6 +8,7 @@ import android.media.projection.*;
 import android.net.wifi.WifiManager;
 import android.os.*;
 import android.os.Process;
+import android.widget.RemoteViews;
 import java.io.IOException;
 import java.util.concurrent.*;
 import uk.smartdev.wave.Sonos.Room;
@@ -17,6 +18,8 @@ public final class StreamService extends Service {
     static final String STOP = "uk.smartdev.wave.STOP";
     private static final String PHONE_MUTE = "uk.smartdev.wave.PHONE_MUTE";
     private static final String PHONE_UNMUTE = "uk.smartdev.wave.PHONE_UNMUTE";
+    private static final String QUIETER = "uk.smartdev.wave.STREAM_QUIETER";
+    private static final String LOUDER = "uk.smartdev.wave.STREAM_LOUDER";
     private static final String CHANNEL = "stream";
     private static final int NOTIFICATION = 42;
     static volatile Session active;
@@ -35,6 +38,7 @@ public final class StreamService extends Service {
         final Room room;
         final String phone;
         final long started = SystemClock.elapsedRealtime();
+        final android.net.Uri actions=android.net.Uri.parse("wave:stream/"+java.util.UUID.randomUUID());
         final Spectrum fft=new Spectrum();
         volatile boolean analyse;
         volatile long responseMs=-1;
@@ -75,16 +79,22 @@ public final class StreamService extends Service {
     };
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent==null || STOP.equals(intent.getAction())) {
+        if (intent==null || (STOP.equals(intent.getAction()) && !intent.hasExtra("session"))) {
             finishStream("");
             return START_NOT_STICKY;
         }
         String command=intent.getAction();
-        if (PHONE_MUTE.equals(command) || PHONE_UNMUTE.equals(command)) {
-            // An old notification must never mute the phone for a later stream.
+        if (PHONE_MUTE.equals(command) || PHONE_UNMUTE.equals(command) ||
+                QUIETER.equals(command) || LOUDER.equals(command) || STOP.equals(command)) {
+            // A delayed tap must never affect a newer stream or its destination.
             if (session==null) stopSelfResult(startId);
-            else if (controls!=null && session.started==intent.getLongExtra("session",-1))
-                controls.setPhoneMute(PHONE_MUTE.equals(command));
+            else if (controls!=null && session==active && !session.ended &&
+                    session.actions.equals(intent.getData()) && session.started==intent.getLongExtra("session",-1)) {
+                if (STOP.equals(command)) finishStream("");
+                else if (QUIETER.equals(command) || LOUDER.equals(command))
+                    StreamControls.volumeKey(this,QUIETER.equals(command)?AudioManager.ADJUST_LOWER:AudioManager.ADJUST_RAISE);
+                else controls.setPhoneMute(PHONE_MUTE.equals(command));
+            }
             return START_NOT_STICKY;
         }
         if (session!=null) return START_NOT_STICKY;
@@ -154,10 +164,16 @@ public final class StreamService extends Service {
         }
     }
 
+    private PendingIntent streamAction(String action) {
+        Intent command=new Intent(this,StreamService.class).setAction(action)
+                .setData(session.actions).putExtra("session",session.started);
+        return PendingIntent.getService(this,NOTIFICATION,command,
+                PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private Notification notification(String name,Integer level,boolean muted) {
         int f=PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),f);
-        PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,StreamService.class).setAction(STOP),f);
         String detail=session==null?"Sharing phone audio over Wi-Fi":
                 (level==null?"Sonos":("Sonos "+level+"%"))+(muted?"  ·  Phone muted":"  ·  Phone sound on");
         Notification.Builder item=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_wave)
@@ -166,15 +182,21 @@ public final class StreamService extends Service {
                 .setCategory(Notification.CATEGORY_SERVICE).setColor(0xffc3a5ff);
         if (Build.VERSION.SDK_INT>=31)
             item.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
-        if (session!=null) {
-            Intent command=new Intent(this,StreamService.class)
-                    .setAction(muted?PHONE_UNMUTE:PHONE_MUTE)
-                    .setData(android.net.Uri.parse("wave:phone/"+session.started))
-                    .putExtra("session",session.started);
-            PendingIntent phone=PendingIntent.getService(this,2,command,f);
-            item.addAction(new Notification.Action.Builder(null,muted?"Unmute phone":"Mute phone",phone).build());
-        }
-        return item.addAction(new Notification.Action.Builder(null,"Stop",stop).build()).build();
+        if (session==null) return item.build();
+        // Leave media transport with the app supplying the audio. The expanded
+        // row controls the speakers separately from the phone's own mute.
+        RemoteViews row=new RemoteViews(getPackageName(),R.layout.stream_notification);
+        row.setTextViewText(R.id.stream_room,name);
+        row.setTextViewText(R.id.stream_level,detail);
+        row.setOnClickPendingIntent(R.id.stream_quieter,streamAction(QUIETER));
+        row.setOnClickPendingIntent(R.id.stream_louder,streamAction(LOUDER));
+        row.setContentDescription(R.id.stream_quieter,"Lower Sonos volume in "+name);
+        row.setContentDescription(R.id.stream_louder,"Raise Sonos volume in "+name);
+        PendingIntent phone=streamAction(muted?PHONE_UNMUTE:PHONE_MUTE);
+        return item.setStyle(new Notification.DecoratedCustomViewStyle())
+                .setCustomBigContentView(row)
+                .addAction(new Notification.Action.Builder(null,muted?"Unmute phone":"Mute phone",phone).build())
+                .addAction(new Notification.Action.Builder(null,"Stop",streamAction(STOP)).build()).build();
     }
     private void capture(Session s, AudioPlaybackCaptureConfiguration mix) {
         AudioRecord input=null;

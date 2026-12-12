@@ -15,7 +15,7 @@ import org.json.*;
 final class CoverLookup {
     private static final long DAY=86400000L;
     private static final int MAX_IMAGE=2*1024*1024;
-    private static final String AGENT="Wave/2.9.1 ( https://github.com/smartdevuk/Wave )";
+    private static final String AGENT="Wave/2.10.0 ( https://github.com/smartdevuk/Wave )";
     private static long nextSearch;
     private static final Map<String,Long> retryAfter=new HashMap<>();
     private CoverLookup(){}

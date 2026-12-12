@@ -178,7 +178,7 @@ final class MusicRanks {
     private void settings(){
         boolean on=history.enabled();
         screen.dialog(new AlertDialog.Builder(a).setTitle("Listening history")
-                .setMessage("Wave counts a play after 30 seconds or halfway through a shorter track. It follows the most recent library queue started in Wave, including while the phone is locked. The notification lets you stop counting for that session.\n\nHistory stays on this phone. Remote Plex profiles have their own play counts.")
+                .setMessage("Wave counts a play after 30 seconds or halfway through a shorter track. It follows the most recent library queue started in Wave, including while the phone is locked. Turning off history leaves playback and the Android media controls available.\n\nHistory stays on this phone. Remote Plex profiles have their own play counts.")
                 .setPositiveButton(on?"Turn off":"Turn on",(d,i)->{history.enabled(!on);render();})
                 .setNegativeButton("Close",null).setNeutralButton("Clear history",(d,i)->
                         screen.dialog(new AlertDialog.Builder(a).setTitle("Clear listening history?")

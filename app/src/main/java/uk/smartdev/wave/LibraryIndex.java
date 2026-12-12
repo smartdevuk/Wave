@@ -9,6 +9,7 @@ import android.os.SystemClock;
 import java.io.File;
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.lang.ref.WeakReference;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.*;
@@ -127,6 +128,14 @@ final class LibraryIndex {
     }
     State state(){return state;}
 
+    // Background media controls can reuse the active index without retaining
+    // the screen, opening another database or starting a scan.
+    private static volatile WeakReference<LibraryIndex> latest=new WeakReference<>(null);
+    static LibraryIndex forMedia(PlexConfig config){
+        LibraryIndex index=latest.get();
+        return index!=null && !index.closed && Objects.equals(index.plexKey,config==null?null:config.key)?index:null;
+    }
+
     void start(Room room,boolean force) { start(room,force,false); }
 
     // A recovered connection can resume a partial scan immediately, even
@@ -137,6 +146,7 @@ final class LibraryIndex {
 
     private synchronized void start(Room room,boolean force,boolean recovered) {
         if(closed)return;
+        if(latest.get()!=this)latest=new WeakReference<>(this);
         String key=room==null || !Sonos.privateIp(room.ip)?"":plexKey==null?room.id+"|"+room.ip:plexKey;
         long now=SystemClock.elapsedRealtime();
         if(!force && key.equals(current) && (key.isEmpty() || state.busy ||

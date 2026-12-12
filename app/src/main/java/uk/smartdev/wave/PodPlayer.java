@@ -188,6 +188,7 @@ final class PodPlayer {
         final Room old=target;
         final String oldHash=remoteDigest;
         final boolean wasRelay=bridging;
+        MusicWatch.end(context);
         final Episode prior=current;
         final boolean same=prior!=null && prior.url.equals(e.url);
         final boolean sameOutput=old!=null && dest!=null && old.id.equals(dest.id);

@@ -4,7 +4,7 @@
 
 **Wave is an everyday alternative to the Sonos app on Android.** Start an album in the kitchen, add the living room and turn down just the kitchen. When a song catches your ear, hold it in the queue to save it to a playlist. The music keeps playing.
 
-**[Download Wave 2.9.1 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.9.1.apk)** · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [User guide](GUIDE.md) · [SHA-256](downloads/SHA256SUMS)
+**[Download Wave 2.10.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.10.0.apk)** · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [User guide](GUIDE.md) · [SHA-256](downloads/SHA256SUMS)
 
 You’ll need Android 10 or later and an existing Sonos system on the same home network. Keep the official Sonos app for setup, firmware updates and managing music services. Already using Wave? Install the signed APK over your current version to keep your playlists, subscriptions and play counts.
 
@@ -16,6 +16,7 @@ You’ll need Android 10 or later and an existing Sonos system on the same home 
   <img src="media/save.png" width="31%" alt="Saving the playing song to Evening mix from the queue">
 </p>
 
+- **[Swipe down to control Sonos](GUIDE.md#android-media-controls).** Pause or resume, jump to the previous or next song and adjust the playing group’s volume without reopening Wave. The Android media card shows the track, cover, room and volume.
 - **Follow the music.** Tap or drag the waveform to skip ahead. The white line marks your place.
 - **Move between rooms.** Tap the room name to add or remove speakers, adjust one room or switch groups. The volume slider on the player controls the whole group.
 - **Choose what’s next.** Tap a song in the [ten-track preview](media/queue10.png) to jump to it. Open the [full queue](media/queue.png) to reorder or remove tracks. Hold a library song or the current cover to save it to a Wave playlist.

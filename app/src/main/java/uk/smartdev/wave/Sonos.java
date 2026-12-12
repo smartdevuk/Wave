@@ -710,14 +710,18 @@ public final class Sonos {
         return new QueuePage(rows,total,version);
     }
 
+    static boolean queues(Item item) {
+        String uri=item.uri.toLowerCase(Locale.ROOT);
+        String type=optional(didl(item.meta),"class");
+        return uri.startsWith("x-rincon-cpcontainer:") || uri.startsWith("x-rincon-playlist:") ||
+                uri.startsWith("file:///jffs/settings/savedqueues.rsq#") ||
+                type.startsWith("object.container") || type.startsWith("object.item.playlistItem");
+    }
+
     /** Play a radio favourite directly. Albums and playlists are appended, preserving earlier queue items. */
     public static void playItem(String ip, String roomId, Item item) throws IOException {
         if (item==null || item.uri.isEmpty()) throw new IOException("This item has no playable address.");
-        String uri=item.uri.toLowerCase(Locale.ROOT);
-        String type=optional(didl(item.meta),"class");
-        if (uri.startsWith("x-rincon-cpcontainer:") || uri.startsWith("x-rincon-playlist:") ||
-                uri.startsWith("file:///jffs/settings/savedqueues.rsq#") ||
-                type.startsWith("object.container") || type.startsWith("object.item.playlistItem")) {
+        if (queues(item)) {
             validId(roomId);
             Element result=soap(ip,TRANSPORT,"AddURIToQueue","InstanceID","0","EnqueuedURI",item.uri,
                     "EnqueuedURIMetaData",item.meta,"DesiredFirstTrackNumberEnqueued","0","EnqueueAsNext","0");

@@ -771,7 +771,12 @@ final class SonosScreen {
         return actual!=null && room.ip.equals(actual.ip);
     }
     private void transport(String label,Action action) {
-        commit(house.leader(),label,action,null);
+        Room room=house.leader();
+        String source=now==null?"":now.uri;
+        boolean player=now!=null && !tv() && !capture() && podcast()==null && !source.isEmpty();
+        commit(room,label,action,()->{
+            if(player && !MusicWatch.refresh(room))MusicWatch.start(a,room,source);
+        });
     }
     private void commit(Room r,String label,Action action,Runnable done) {
         commit(r,label,action,done,null);
@@ -816,7 +821,7 @@ final class SonosScreen {
         long observed=timestamp;
         Now track=now;
         now.position=seconds;timestamp=SystemClock.elapsedRealtime();
-        commit(house.leader(),"Seek",r->Sonos.seek(r.ip,seconds),null,()->{
+        commit(house.leader(),"Seek",r->Sonos.seek(r.ip,seconds),()->MusicWatch.refresh(house.leader()),()->{
             if(now==track){now.position=old;timestamp=observed;}
             toast("Couldn’t seek on this source.");
         });
@@ -1060,8 +1065,9 @@ final class SonosScreen {
             commit(r,"Play queue",room->{
                 verify(room,item);
                 Sonos.playQueue(room.ip,room.id,item.index);
-            },null);
-        } else commit(r,"Play selection",room->Sonos.playItem(room.ip,room.id,item),null);
+            },()->MusicWatch.start(a,r));
+        } else commit(r,"Play selection",room->Sonos.playItem(room.ip,room.id,item),
+                ()->MusicWatch.start(a,r,Sonos.queues(item)?"":item.uri));
     }
     private void openEpisodes(Room r,Item item) {
         if(!current(r))return;
@@ -1076,7 +1082,7 @@ final class SonosScreen {
     private void playFavourite(Room r,Item item) {
         if(!current(r) || changing || item.uri.isEmpty())return;
         closeSheet(); a.changingSource();
-        commit(r,"Play favourite",room->Sonos.playItem(room.ip,room.id,item),null,
+        commit(r,"Play favourite",room->Sonos.playItem(room.ip,room.id,item),()->MusicWatch.start(a,r,Sonos.queues(item)?"":item.uri),
                 ()->favouriteOptions(r,item,true));
     }
     private void favouriteOptions(Room r,Item item,boolean failed) {
@@ -1224,6 +1230,7 @@ final class SonosScreen {
                     if (!current(room) || changing) return;
                     if(room.id.equals(house.selected)) a.changingSource();
                     commit(room,"Switch to TV",r->Sonos.tv(r.ip,r.id),()->{
+                        MusicWatch.endRoom(room);
                         toast(room.name+" switched to TV audio.");
                         house.poll();
                     });

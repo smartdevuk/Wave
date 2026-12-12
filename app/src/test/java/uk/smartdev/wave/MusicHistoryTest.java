@@ -66,7 +66,7 @@ public class MusicHistoryTest {
         history.record(a,now,history.version());
         assertEquals(2,history.top(30,2,now).get(0).plays);
         MusicWatch.start(app,ROOM);
-        assertNull(shadowOf(app).getNextStartedService());
+        assertNotNull("Media controls work without play counts",shadowOf(app).getNextStartedService());
         history.clear();history.enabled(true);
         history.record(a,now,stale);
         assertTrue(history.top(0,2,now).isEmpty());
@@ -173,7 +173,8 @@ public class MusicHistoryTest {
             svc.onStartCommand(start,0,1);
             assertEquals(ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,svc.getForegroundServiceType());
             Notification notification=shadowOf(svc).getLastForegroundNotification();
-            assertEquals("Stop counting",notification.actions[0].title);
+            assertEquals(Notification.CATEGORY_TRANSPORT,notification.category);
+            assertNotNull(notification.contentIntent);
             java.lang.reflect.Field field=MusicWatch.class.getDeclaredField("worker");
             field.setAccessible(true);
             ExecutorService worker=(ExecutorService)field.get(svc);

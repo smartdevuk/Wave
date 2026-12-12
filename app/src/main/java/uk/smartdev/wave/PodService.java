@@ -3,9 +3,11 @@ package uk.smartdev.wave;
 import android.app.*;
 import android.content.*;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
 import android.media.*;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -15,7 +17,7 @@ import android.os.SystemClock;
 /** Foreground service only while using the phone player. Direct Sonos playback is autonomous. */
 public final class PodService extends Service {
     static final String START="uk.smartdev.wave.POD_START";
-    private static final String TOGGLE="pod.toggle", REW="pod.back", FWD="pod.forward", END="pod.end";
+    private static final String PLAY="pod.play", PAUSE="pod.pause", END="pod.end", GENERATION="generation";
     private static final int ID=64;
     private static final String CHANNEL="podcasts";
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -28,6 +30,8 @@ public final class PodService extends Service {
     private AudioFocusRequest focus;
     private MediaPlayer mp;
     private PodPlayer model;
+    private int route=-1;
+    private Bitmap cover;
     private boolean prepared, resumeAfterFocus, requested, inForeground, closing, registered;
     private long ignoreSamplesBefore;
     private final BroadcastReceiver unplugged=new BroadcastReceiver() {
@@ -69,16 +73,20 @@ public final class PodService extends Service {
                             value==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) pausePlayback(true);
                 },main).build();
         session=new MediaSession(this,"Wave podcast");
+        session.setPlaybackToLocal(attributes);
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { resumePlayback(); }
-            @Override public void onPause() { pausePlayback(false); }
-            @Override public void onStop() { if (!closing) model.detach(); }
-            @Override public void onSeekTo(long ms) { if (prepared) model.seek((int)(ms/1000)); }
-            @Override public void onRewind() { skip(-15); }
-            @Override public void onFastForward() { skip(30); }
-            @Override public void onSkipToPrevious() { if (prepared && !closing) model.previousEpisode(); }
-            @Override public void onSkipToNext() { if (prepared && !closing) model.nextEpisode(); }
-            @Override public void onSetPlaybackSpeed(float speed) { if (prepared) model.speed(speed); }
+            @Override public void onPlay() { perform(PLAY); }
+            @Override public void onPause() { perform(PAUSE); }
+            @Override public void onStop() { perform(END); }
+            @Override public void onSeekTo(long ms) {
+                if (active() && prepared && ms>=0 && ms/1000L<Integer.MAX_VALUE) model.seek((int)(ms/1000L));
+            }
+            @Override public void onRewind() { perform(Buttons.REW); }
+            @Override public void onFastForward() { perform(Buttons.FWD); }
+            @Override public void onSkipToPrevious() { perform(Buttons.PREVIOUS); }
+            @Override public void onSkipToNext() { perform(Buttons.NEXT); }
+            @Override public void onSetPlaybackSpeed(float speed) { if (active() && prepared) model.speed(speed); }
+            @Override public void onCustomAction(String action,Bundle extras) { perform(action); }
         },main);
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL,"Podcast playback",NotificationManager.IMPORTANCE_LOW));
@@ -86,21 +94,34 @@ public final class PodService extends Service {
 
     @Override public int onStartCommand(Intent intent,int flags,int id) {
         String action=intent==null?null:intent.getAction();
-        if (START.equals(action)) {
-            begin(intent.getIntExtra("generation",-1));
+        int token=intent==null?-1:intent.getIntExtra(GENERATION,-1);
+        if (START.equals(action) && token==model.requestId() && !model.remote) {
+            begin(token);
         } else if (!inForeground || closing || model.remote) {
             stopSelfResult(id);
-        } else if (END.equals(action)) model.detach();
-        else if (TOGGLE.equals(action)) model.toggle();
-        else if (FWD.equals(action)) skip(30);
-        else if (REW.equals(action)) skip(-15);
+        } else if (token==route) perform(action);
         return START_NOT_STICKY;
     }
+    private boolean active() {
+        return inForeground && !closing && !model.remote && route==model.requestId() && model.current!=null;
+    }
+    private void perform(String action) {
+        if (!active()) return;
+        if (END.equals(action)) model.detach();
+        else if (prepared) {
+            if (PLAY.equals(action) && !model.playing) resumePlayback();
+            else if (PAUSE.equals(action) && model.playing) pausePlayback(false);
+            else if (Buttons.FWD.equals(action)) skip(30);
+            else if (Buttons.REW.equals(action)) skip(-15);
+            else if (Buttons.PREVIOUS.equals(action)) model.previousEpisode();
+            else if (Buttons.NEXT.equals(action)) model.nextEpisode();
+        }
+    }
     void begin(int token) {
-        closing=false;
+        route=token;cover=null;closing=false;
         try {
             if (!inForeground) {
-                startForeground(ID,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                startForeground(ID,notification(new Buttons(model,false)),ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
                 inForeground=true;
             }
             if (!model.attach(this,token)) {
@@ -110,6 +131,10 @@ public final class PodService extends Service {
             if (!closing) {
                 session.setActive(true);
                 publish();
+                PodcastStore.Episode item=model.current;
+                MediaCover.load(this,item.art,item.showArt,image->{
+                    if (active() && route==token && item==model.current) {cover=image;publish();}
+                });
                 main.removeCallbacks(timeout);
                 main.postDelayed(timeout,35000);
             }
@@ -236,6 +261,7 @@ public final class PodService extends Service {
     void completed() { prepared=false; }
     void closePlayer(boolean stop) {
         closing=true;
+        cover=null;
         main.removeCallbacksAndMessages(null);
         try { if (model.playing) sample(true); } catch (RuntimeException ignored) {}
         MediaPlayer old=mp;
@@ -258,7 +284,7 @@ public final class PodService extends Service {
     }
 
     private PendingIntent command(String name) {
-        return PendingIntent.getService(this,ID,new Intent(this,PodService.class).setAction(name),
+        return PendingIntent.getService(this,route,new Intent(this,PodService.class).setAction(name).putExtra(GENERATION,route),
                 PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
     }
     private PendingIntent open() {
@@ -266,9 +292,35 @@ public final class PodService extends Service {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
-    private Notification notification() {
+    /** Fill an empty previous or next slot with a short seek. */
+    static final class Buttons {
+        static final String PREVIOUS="pod.previous",NEXT="pod.next",REW="pod.back",FWD="pod.forward";
+        final boolean previous,next;
+        Buttons(PodPlayer player,boolean ready) {
+            previous=ready && player.hasPreviousEpisode();
+            next=ready && player.hasNextEpisode();
+        }
+        long actions(){
+            return PlaybackState.ACTION_PLAY|PlaybackState.ACTION_PAUSE|PlaybackState.ACTION_PLAY_PAUSE|
+                    PlaybackState.ACTION_SEEK_TO|PlaybackState.ACTION_REWIND|PlaybackState.ACTION_FAST_FORWARD|
+                    (previous?PlaybackState.ACTION_SKIP_TO_PREVIOUS:0L)|(next?PlaybackState.ACTION_SKIP_TO_NEXT:0L);
+        }
+        void left(Notification.Builder b,PendingIntent action){
+            b.addAction(previous?android.R.drawable.ic_media_previous:android.R.drawable.ic_media_rew,
+                    previous?"Previous episode":"Back 15 seconds",action);
+        }
+        void right(Notification.Builder b,PendingIntent action){
+            b.addAction(next?android.R.drawable.ic_media_next:android.R.drawable.ic_media_ff,
+                    next?"Next episode":"Forward 30 seconds",action);
+        }
+        void fill(PlaybackState.Builder state){
+            if (!previous) state.addCustomAction(REW,"Back 15 seconds",android.R.drawable.ic_media_rew);
+            if (!next) state.addCustomAction(FWD,"Forward 30 seconds",android.R.drawable.ic_media_ff);
+        }
+    }
+    private Notification notification(Buttons buttons) {
         PodcastStore.Episode e=model.current;
-        return new Notification.Builder(this,CHANNEL)
+        Notification.Builder b=new Notification.Builder(this,CHANNEL)
                 .setSmallIcon(R.drawable.ic_wave)
                 .setContentTitle(e==null?"Wave":e.title)
                 .setContentText(e==null?"Preparing podcast":e.show)
@@ -277,33 +329,41 @@ public final class PodService extends Service {
                 .setOngoing(model.playing)
                 .setOnlyAlertOnce(true)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setCategory(Notification.CATEGORY_TRANSPORT)
-                .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
-                        .setShowActionsInCompactView(0,1,2))
-                .addAction(android.R.drawable.ic_media_rew,"Back 15 seconds",command(REW))
-                .addAction(model.playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
-                        model.playing?"Pause":"Play",command(TOGGLE))
-                .addAction(android.R.drawable.ic_media_ff,"Forward 30 seconds",command(FWD))
-                .addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",command(END))
-                .build();
+                .setShowWhen(false).setCategory(Notification.CATEGORY_TRANSPORT);
+        if (cover!=null) b.setLargeIcon(cover);
+        if (prepared) {
+            buttons.left(b,command(buttons.previous?Buttons.PREVIOUS:Buttons.REW));
+            b.addAction(model.playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play,
+                    model.playing?"Pause":"Play",command(model.playing?PAUSE:PLAY));
+            buttons.right(b,command(buttons.next?Buttons.NEXT:Buttons.FWD));
+        }
+        b.addAction(android.R.drawable.ic_menu_close_clear_cancel,"Stop",command(END));
+        return b.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
+                .setShowActionsInCompactView(prepared?new int[]{0,1,2}:new int[]{0})).build();
     }
     void publish() {
         PodcastStore.Episode e=model.current;
-        if (e==null || closing || !inForeground) return;
+        if (!active()) return;
+        Buttons buttons=new Buttons(model,prepared);
         session.setSessionActivity(open());
-        session.setMetadata(new MediaMetadata.Builder()
+        MediaMetadata.Builder metadata=new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE,e.title)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST,e.show)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION,model.duration*1000L).build());
-        session.setPlaybackState(new PlaybackState.Builder()
-                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE |
-                        PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_REWIND | PlaybackState.ACTION_FAST_FORWARD |
-                        PlaybackState.ACTION_STOP | PlaybackState.ACTION_SET_PLAYBACK_SPEED |
-                        (prepared && model.hasNextEpisode()?PlaybackState.ACTION_SKIP_TO_NEXT:0L) |
-                        (prepared && model.hasPreviousEpisode()?PlaybackState.ACTION_SKIP_TO_PREVIOUS:0L))
+                .putLong(MediaMetadata.METADATA_KEY_DURATION,model.duration>0?model.duration*1000L:-1L);
+        if (cover!=null) metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART,cover);
+        session.setMetadata(metadata.build());
+        PlaybackState.Builder state=new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_STOP|(prepared?buttons.actions()|PlaybackState.ACTION_SET_PLAYBACK_SPEED:0L))
                 .setState(!prepared?PlaybackState.STATE_BUFFERING:model.playing?
                         PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED,
-                        model.position*1000L,model.playing?model.speed:0f).build());
-        getSystemService(NotificationManager.class).notify(ID,notification());
+                        model.position*1000L,model.playing?model.speed:0f);
+        if (prepared) {
+            buttons.fill(state);
+            if (buttons.previous) state.addCustomAction(Buttons.REW,"Back 15 seconds",android.R.drawable.ic_media_rew);
+            if (buttons.next) state.addCustomAction(Buttons.FWD,"Forward 30 seconds",android.R.drawable.ic_media_ff);
+        }
+        state.addCustomAction(END,"Stop",android.R.drawable.ic_menu_close_clear_cancel);
+        session.setPlaybackState(state.build());
+        getSystemService(NotificationManager.class).notify(ID,notification(buttons));
     }
 }
