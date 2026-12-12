@@ -38,7 +38,7 @@ public class CoverLookupTest {
                     public int getResponseCode(){
                         assertFalse(getInstanceFollowRedirects());
                         assertTrue(getRequestProperty("User-Agent").contains("github.com/smartdevuk/Wave"));
-                        return archive?307:200;
+                        return archive || url.getHost().endsWith("spotifycdn.com")?307:200;
                     }
                     public String getHeaderField(String name){return name.equals("Location")?redirect[0]:null;}
                     public InputStream getInputStream(){
@@ -69,5 +69,17 @@ public class CoverLookupTest {
         assertNull(CoverLookup.find(app,"North Wind","Islands",()->true));
         assertEquals(7,requests.size());
         assertEquals("coverartarchive.org",requests.get(6).getHost());
+        PopularAlbums chart=PopularAlbums.read(app);
+        PopularAlbums.Cover cover=chart.cover("Rumours","Fleetwood Mac");
+        assertNull(CoverLookup.thumbnail(app,cover,()->false));
+        assertEquals(7,requests.size());
+        assertNotNull(CoverLookup.thumbnail(app,cover,()->true));
+        assertEquals(cover.thumbnail,requests.get(7).toString());
+        assertNotNull(CoverLookup.thumbnail(app,cover,()->true));
+        assertEquals(8,requests.size());
+        // Chart thumbnails never follow a redirect, even when the new host is a valid archive.
+        redirect[0]="https://archive.org/another.jpg";
+        assertNull(CoverLookup.thumbnail(app,chart.cover("Junior H Tour","Junior H"),()->true));
+        assertEquals(9,requests.size());
     }
 }

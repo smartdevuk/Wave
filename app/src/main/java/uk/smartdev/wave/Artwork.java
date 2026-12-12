@@ -27,6 +27,7 @@ final class Artwork {
     // A throttled online search must never hold up a speaker thumbnail or a local query.
     private static final ExecutorService local=Executors.newSingleThreadExecutor();
     private static final ExecutorService online=Executors.newSingleThreadExecutor();
+    private static final ExecutorService chart=Executors.newSingleThreadExecutor();
     private static final Map<ImageView,Album> albums=new WeakHashMap<>();
     // All subscribers and job scheduling live on the UI thread. Only the actual
     // network and sampled decode run on the worker threads.
@@ -112,6 +113,7 @@ final class Artwork {
         final int pixels;
         final Rect bounds=new Rect();
         final Album album;
+        PopularAlbums.Cover reference;
         final ArrayDeque<String> alternatives=new ArrayDeque<>();
         String url,artist,title;
         Job job;
@@ -186,7 +188,7 @@ final class Artwork {
                 }
                 if(album!=null && v.getContext() instanceof MainActivity){
                     MainActivity a=(MainActivity)v.getContext();
-                    if(!checkedIndex){lookup(a.musicIndex());return;}
+                    if(!checkedIndex){lookup(a.getApplicationContext(),a.musicIndex());return;}
                     if(!artist.isEmpty() && !title.isEmpty() && a.house.prefs.getBoolean(ONLINE,false)){
                         if(visible(v))search(v,a.house.prefs);
                         else resume(v);
@@ -202,18 +204,25 @@ final class Artwork {
             else if(v.isAttachedToWindow())onViewAttachedToWindow(v);
         }
         // Resolve a queue URI inside the local database. Never send it to a search provider.
-        void lookup(LibraryIndex index){
+        void lookup(Context app,LibraryIndex index){
             resolving=true;
             local.execute(()->{
                 MusicCatalog.Entry song=index==null?null:index.trackFor(album.uri);
                 List<String> options=index==null?Collections.emptyList():
                         index.artFor(album.artist,album.title,song);
+                String credit=song==null?album.artist:Sonos.first(song.artist,album.artist);
+                String release=song==null?album.title:Sonos.first(song.album,album.title);
+                PopularAlbums.Cover match=null;
+                try {
+                    if(!credit.isEmpty() && !release.isEmpty())
+                        match=PopularAlbums.read(app).cover(release,credit);
+                }catch(IOException ignored){ /* The general cover search is independent of the chart. */ }
+                PopularAlbums.Cover candidateCover=match;
                 main.post(()->{
                     ImageView view=target.get();
                     if(view==null || tickets.get(view)!=this)return;
                     checkedIndex=true;resolving=false;
-                    artist=song==null?album.artist:Sonos.first(song.artist,album.artist);
-                    title=song==null?album.title:Sonos.first(song.album,album.title);
+                    artist=credit;title=release;reference=candidateCover;
                     for(String option:options){
                         String candidate=clean(option);
                         if(!candidate.isEmpty() && !candidate.equals(url))alternatives.add(candidate);
@@ -225,19 +234,27 @@ final class Artwork {
             });
         }
         void search(ImageView v,SharedPreferences prefs){
-            String key="album\n"+artist+"\n"+title;
+            PopularAlbums.Cover cover=reference;
+            String key=cover!=null?cover.thumbnail:"album\n"+artist+"\n"+title;
             Bitmap hit=cache.get(key);
             if(hit!=null){finish(v,hit);return;}
             Context app=v.getContext().getApplicationContext();
             resolving=true;wanted=true;
             onViewAttachedToWindow(v); // Keep tracking visibility while queued for the online service.
-            online.execute(()->{
-                Bitmap result=CoverLookup.find(app,artist,title,()->wanted && prefs.getBoolean(ONLINE,false));
+            (cover==null?online:chart).execute(()->{
+                java.util.function.BooleanSupplier allowed=()->wanted && prefs.getBoolean(ONLINE,false);
+                Bitmap result=cover==null?CoverLookup.find(app,artist,title,allowed):
+                        CoverLookup.thumbnail(app,cover,allowed);
                 main.post(()->{
                     ImageView view=target.get();
                     if(view==null || tickets.get(view)!=this)return;
                     resolving=false;
                     if(!wanted || !visible(view))return; // Pre-draw will resume if this row reappears.
+                    if(result==null && cover!=null && prefs.getBoolean(ONLINE,false)){
+                        reference=null;
+                        search(view,prefs);
+                        return;
+                    }
                     cancel(view);
                     if(result!=null && prefs.getBoolean(ONLINE,false)){
                         cache.put(key,result);
@@ -322,7 +339,7 @@ final class Artwork {
             HttpURLConnection h=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);
             h.setConnectTimeout(4500); h.setReadTimeout(6500);
             h.setInstanceFollowRedirects(false); h.setUseCaches(false);
-            h.setRequestProperty("User-Agent","Wave/2.4 (Android podcast and Sonos player)");
+            h.setRequestProperty("User-Agent","Wave/2.5 (Android podcast and Sonos player)");
             h.setRequestProperty("Accept","image/*");
             try {
                 int response=h.getResponseCode();

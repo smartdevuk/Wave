@@ -22,6 +22,7 @@ public class PopularAlbumsTest {
         Context c=RuntimeEnvironment.getApplication();
         PopularAlbums chart=PopularAlbums.read(c);
         List<Entry> entries=new ArrayList<>();
+        Set<String> thumbnails=new HashSet<>();
         try(BufferedReader in=new BufferedReader(new InputStreamReader(
                 c.getAssets().open("charts/albums.tsv"),StandardCharsets.UTF_8))){
             String line;
@@ -29,10 +30,16 @@ public class PopularAlbumsTest {
                 String[] fields=line.split("\t");
                 Entry e=album(fields[1],fields[0]);
                 assertTrue(line,chart.matches(e));
+                PopularAlbums.Cover cover=chart.cover(e.title,e.artist);
+                assertNotNull(line,cover);
+                assertEquals(e.title,cover.title);
+                assertTrue(line,cover.link.startsWith("https://"));
+                assertTrue(line,thumbnails.add(cover.thumbnail));
                 entries.add(e);
             }
         }
         assertEquals(100,entries.size());
+        assertEquals(100,thumbnails.size());
         List<Entry> matched=chart.find(entries);
         assertSame(entries.get(0),matched.get(0));
         List<Entry> sample=chart.picks(entries);
@@ -64,5 +71,10 @@ public class PopularAlbumsTest {
         assertFalse(chart.matches("Rumours","Various Artists"));
         assertFalse(chart.matches("1989 (Taylor’s Version)","Taylor Swift"));
         assertFalse(chart.matches("AM",null));
+        assertSame(chart.cover("Rumours","Fleetwood Mac"),chart.cover("Rumours (2004 Remaster) [Disc 1]","Fleetwood Mac"));
+        assertSame(chart.cover("÷","Ed Sheeran"),chart.cover("Divide","Ed Sheeran"));
+        assertNotSame(chart.cover("SOS","SZA"),chart.cover("SOS Deluxe: LANA","SZA"));
+        assertNull(chart.cover("1989 (Taylor’s Version)","Taylor Swift"));
+        assertNull(chart.cover("AM","Unrelated artist"));
     }
 }

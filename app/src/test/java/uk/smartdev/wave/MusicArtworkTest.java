@@ -92,30 +92,44 @@ public class MusicArtworkTest {
             await(()->a.musicIndex().state().tracksComplete);
             assertEquals("Lake",a.musicIndex().trackFor(FILE).album);
             LinearLayout strip=a.row();
-            ImageView[] row=new ImageView[5];
+            PopularAlbums catalog=PopularAlbums.read(a);
+            ImageView[] row=new ImageView[9];
             for(int i=0;i<row.length;i++)strip.addView(row[i]=new ImageView(a),120,120);
-            a.addContentView(strip,new ViewGroup.LayoutParams(600,300));
+            a.addContentView(strip,new ViewGroup.LayoutParams(1080,300));
             Artwork.music(row[0],"","Artist","Lake","",40);
             Artwork.music(row[1],ROOT+"bad","","",FILE,40);
             Artwork.music(row[2],"","Artist","Ocean","",40);
-            Artwork.music(row[3],ROOT+"original","Artist","Ocean","",40);
+            Artwork.music(row[3],ROOT+"original","The Weeknd","Starboy","",40);
             Artwork.music(row[4],"","Artist","Hidden","",40);
             row[4].setVisibility(View.GONE);
+            Artwork.music(row[5],"","Ed Sheeran","÷ (Deluxe)","",40);
+            Artwork.music(row[6],ROOT+"bad","Dua Lipa","Turnê Radical Optimism Brasil","",40);
+            Artwork.music(row[7],"","Fleetwood Mac","Rumours (2004 Remaster)","",40);
+            Artwork.music(row[8],"","Adele","21","",40);
+            row[8].setVisibility(View.GONE);
             await(()->{ArtworkTest.draw(decor);return row[0].getDrawable()!=null &&
                     row[1].getDrawable()!=null && row[3].getDrawable()!=null;});
             assertTrue(urls.toString(),urls.contains(ROOT+"bad") && urls.contains(ROOT+"original"));
             assertEquals(1,Collections.frequency(urls,ROOT+"other"));
             assertNull(row[2].getDrawable());
+            assertNull(row[5].getDrawable());
             assertFalse(urls.stream().anyMatch(url->url.startsWith("https:")));
             toggle(decor);
             assertTrue(a.house.prefs.getBoolean(Artwork.ONLINE,false));
-            await(()->{ArtworkTest.draw(decor);return row[2].getDrawable()!=null;});
+            await(()->{ArtworkTest.draw(decor);return row[2].getDrawable()!=null &&
+                    row[5].getDrawable()!=null && row[6].getDrawable()!=null && row[7].getDrawable()!=null;});
+            assertTrue(urls.contains(catalog.cover("÷","Ed Sheeran").thumbnail));
+            assertTrue(urls.contains(catalog.cover("Turnê Radical Optimism Brasil","Dua Lipa").thumbnail));
+            assertTrue(urls.contains(catalog.cover("Rumours","Fleetwood Mac").thumbnail));
+            assertFalse(urls.contains(catalog.cover("Starboy","The Weeknd").thumbnail));
+            assertFalse(urls.contains(catalog.cover("21","Adele").thumbnail));
             assertEquals(1,urls.stream().filter(url->url.contains("musicbrainz.org")).count());
             assertTrue(urls.stream().filter(url->url.startsWith("https:")).noneMatch(url->
                     url.contains("file-cifs") || url.contains("Hidden") || url.contains("Lake")));
             toggle(decor);
             assertFalse(a.house.prefs.getBoolean(Artwork.ONLINE,true));
             assertNull(row[2].getDrawable());
+            assertNull(row[5].getDrawable());
             assertNotNull(row[3].getDrawable());
         }
     }

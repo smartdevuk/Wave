@@ -4,7 +4,13 @@ This offline reference uses the first 100 entries in [Kworb’s worldwide all-ti
 
 Each row of `albums.tsv` contains the artist and album title separated by a tab. The first row has the highest total stream count. The file contains no audio, artwork or listener information.
 
-Wave compares these credits with albums in the local Sonos index. It groups matching editions of the same album and randomly picks up to eight. Tag differences can prevent a match. The app makes no calls to Spotify or Kworb.
+Wave compares these credits with albums in the local Sonos index. It groups matching editions of the same album and randomly picks up to eight. Tag differences can prevent a match. Matching requires no network calls to chart services.
+
+The separate [cover reference](covers.tsv) lists the chart artist, title, thumbnail provider, album ID and HTTPS thumbnail URL. It includes 97 [Deezer](https://www.deezer.com/) and three [Spotify](https://open.spotify.com/) album listings. The app matches the artist and album locally, including edition aliases. For entries that share a chart slot, the exact edition takes priority.
+
+The app uses artwork supplied by Sonos first. Only listeners who enable online artwork request the matching thumbnails. Open **Global top 100 → Sources** to follow links to the current picks. All cover images belong to their respective rights holders. The APK and source tree contain the references only.
+
+When refreshing the chart, check each new artist and album in the provider's catalogue and update `covers.tsv`. The keys are credits, so a reordered chart keeps the same artwork. `PopularAlbumsTest` checks all 100 titles, unique HTTPS thumbnail references and edition matching.
 
 Use `python3 tools/build_albums.py` from the project root to update this snapshot. The script needs Python 3, lxml and curl.
 

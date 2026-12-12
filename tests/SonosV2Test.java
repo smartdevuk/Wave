@@ -192,6 +192,37 @@ public final class SonosV2Test {
         expect(AV,"Play","","Speed","1");
     }
 
+    static void previewReply(int start,int total) {
+        int size=Math.min(10,Math.max(0,total-start));
+        StringBuilder rows=new StringBuilder(HEAD);
+        // Duplicate songs must still map to distinct transport positions.
+        for(int i=0;i<size;i++)rows.append("<item><dc:title>Again</dc:title><res>x-sonos-http:song</res></item>");
+        expect(CD,"Browse","<Result>"+xml(rows.append("</DIDL-Lite>").toString())+"</Result><NumberReturned>"+size+
+                "</NumberReturned><TotalMatches>"+total+"</TotalMatches><UpdateID>8</UpdateID>",
+                "ObjectID","Q:0","StartingIndex",Integer.toString(start),"RequestedCount","10");
+    }
+    static void preview() throws IOException {
+        // track (one-based), total size, expected first position (one-based)
+        for(int[] window:new int[][]{{1,1,1},{4,6,1},{1,21,1},{2,21,1},{9,21,8},{15,21,12},{50000,50000,49991}}){
+            int track=window[0],total=window[1],first=window[2];
+            previewReply(first-1,total);
+            Sonos.QueuePage page=Sonos.queuePreview(IP,track,total);
+            check(page.total==total && page.items.size()==Math.min(10,total),"Full preview");
+            for(int i=0;i<page.items.size();i++)check(page.items.get(i).index==first+i,"Preview position");
+        }
+        previewReply(14,16);previewReply(6,16);
+        check(Sonos.queuePreview(IP,16,0).items.get(0).index==7,"Missing transport count");
+        previewReply(2,40);previewReply(10,40);
+        check(Sonos.queuePreview(IP,12,12).items.get(9).index==20,"Queue grew before browse");
+        previewReply(10,13);previewReply(3,13);
+        check(Sonos.queuePreview(IP,12,40).items.get(9).index==13,"Queue shortened before browse");
+        previewReply(10,6);
+        rejected(()->Sonos.queuePreview(IP,12,40));
+        previewReply(10,13);previewReply(3,40);
+        rejected(()->Sonos.queuePreview(IP,12,40));
+        rejected(()->Sonos.queuePreview(IP,0,8));
+    }
+
     static void library() throws IOException {
         String first="<item><dc:title>One</dc:title><res>x-sonos-http:one</res></item>";
         String second="<item><dc:title>Two</dc:title><dc:creator>Guest</dc:creator><res>x-sonos-http:two</res></item>";
@@ -338,7 +369,7 @@ public final class SonosV2Test {
                     return new URL(fixture,url.getPath()).openConnection(proxy);
                 }
             });
-            controls(); media(); shuffle(); library(); favourites();
+            controls(); media(); shuffle(); preview(); library(); favourites();
             check(pending.isEmpty(),"Some expected requests weren't made");
         } finally {
             server.stop(0);

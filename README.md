@@ -2,7 +2,7 @@
 
 Play music and podcasts through Sonos, group rooms and control the queue from one Android app. Wave also streams eligible audio from other apps on your phone.
 
-**[Download Wave 2.4.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.4.0.apk)** · [SHA-256 checksum](downloads/SHA256SUMS) · [Watch the 32-second walkthrough](media/demo.mp4?raw=1) · [User guide](GUIDE.md)
+**[Download Wave 2.5.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.5.0.apk)** · [SHA-256 checksum](downloads/SHA256SUMS) · [Watch the 32-second walkthrough](media/demo.mp4?raw=1) · [User guide](GUIDE.md)
 
 Android 10 or later. Connect to the same home network as your speakers. Already using Wave? Install the signed APK over your current version to keep your playlists, subscriptions and play counts.
 
@@ -15,7 +15,7 @@ Android 10 or later. Connect to the same home network as your speakers. Already 
 ## Play something
 
 - **Music** — Search artists, songs and albums as you type. Tap a genre for a mix, or hold it to preview the selection. Hold tracks and albums to build playlists. Play from the beginning, shuffle, or tap any song to start there.
-- **Sonos** — See the tracks around the current song and tap one to jump. Open the whole queue to move or remove songs. Use **Rooms** beside the volume slider to add or remove rooms and set their levels.
+- **Sonos** — See up to ten tracks around the current song and tap one to jump. Open the whole queue to move or remove songs. Use **Rooms** beside the volume slider to add or remove rooms and set their levels.
 - **Podcasts** — Subscribe by search, feed URL or OPML. Choose phone or Sonos playback. The phone player has chapters, speed control, bookmarks, downloads, Up next and Recent.
 - **Stream** — Send eligible Android media audio to a speaker or group. Capture requires Android approval. Some apps block capture and the stream has a short delay.
 
@@ -25,9 +25,9 @@ Android 10 or later. Connect to the same home network as your speakers. Already 
   <img src="media/podcasts.png" width="30%" alt="Podcast playing on the phone with a queue of upcoming episodes">
 </p>
 
-[See the full ranking](media/ranking.png) · [Preview a mix](media/mix.png) · [Open a playlist](media/playlist.png) · [Explore the queue](media/queue.png) · [Stream from the phone](media/stream.png)
+[See the full ranking](media/ranking.png) · [Preview a mix](media/mix.png) · [Open a playlist](media/playlist.png) · [Ten-track preview](media/queue10.png) · [Full queue](media/queue.png) · [Stream from the phone](media/stream.png)
 
-The screenshots and walkthrough show Wave’s Android views with simulated speakers and sample music. The walkthrough shows version 2.3. The Music, ranking and Sonos screenshots show version 2.4.
+The screenshots and walkthrough show Wave’s Android views with simulated speakers and sample music. The walkthrough shows version 2.3. The Music and ranking screenshots show 2.4. The Sonos player and ten-track queue show 2.5.
 
 ## Find music you already own
 
@@ -37,7 +37,9 @@ Wave reads the music library indexed by Sonos. No Plex server or Spotify account
 
 Both rankings show five songs. **Play all** starts the full selection in order. **View all** opens up to 100 songs on a separate page where you can start partway through, shuffle the selection or save it. **Shuffle queue** on the Sonos player includes older tracks already in that queue.
 
-Wave automatically checks the local library for missing album covers. To look online too, turn on **Settings & help → Online album artwork**. Wave then uses the artist and album name to find missing covers through [MusicBrainz](https://musicbrainz.org/) and the [Cover Art Archive](https://coverartarchive.org/).
+Album picks uses the same chart on every installation. Each phone matches it against its own speakers and keeps the artwork they supply. For missing images, tap **Get covers** beside Album picks or enable **Settings & help → Online album artwork**. All 100 chart entries have a [thumbnail reference](app/src/main/assets/charts/ALBUMS.md). Wave requests matching images as you scroll and caches them on your phone.
+
+Online artwork is optional. Chart thumbnails come from Deezer or Spotify by image ID. When a direct thumbnail is unavailable Wave can search [MusicBrainz](https://musicbrainz.org/) by artist and album name for a cover from the [Cover Art Archive](https://coverartarchive.org/).
 
 The chart providers receive no track list or listening history. [How indexing, chart matching and storage work](GUIDE.md#music)
 

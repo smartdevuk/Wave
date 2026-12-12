@@ -747,13 +747,14 @@ public final class MainActivity extends Activity {
         monitor.invalidate();
     }
     LibraryIndex musicIndex(){return music==null?null:music.index;}
-    private void albumArtwork(){
+    void albumArtwork(){
         boolean on=house.prefs.getBoolean(Artwork.ONLINE,false);
         new AlertDialog.Builder(this).setTitle("Online album artwork")
-            .setMessage("Wave tries Sonos and other tracks on the same album first.\n\nWith online artwork on, Wave sends the artist and album name to MusicBrainz for missing covers you scroll to. Matching images come from the Cover Art Archive and are cached on this phone. Your music files stay unchanged.")
+            .setMessage("Wave tries Sonos and other tracks on the same album first.\n\nFor missing covers you scroll to, Wave can fetch a top 100 thumbnail from Deezer or Spotify by image ID. If unavailable, it can send artist and album names to MusicBrainz to check the Cover Art Archive.\n\nImages are cached on this phone. Your music files stay unchanged.")
             .setPositiveButton(on?"Turn off":"Turn on",(d,i)->{
                 house.prefs.edit().putBoolean(Artwork.ONLINE,!on).apply();
                 Artwork.refresh(this,true);
+                if(music!=null)music.updateArtLink();
             }).setNegativeButton("Cancel",null).show();
     }
     private void settings() {
@@ -795,7 +796,7 @@ public final class MainActivity extends Activity {
                     }
                     break;
                 case 4:
-                    new AlertDialog.Builder(this).setTitle("Wave 2.4.0")
+                    new AlertDialog.Builder(this).setTitle("Wave 2.5.0")
                             .setMessage("Phone audio, Sonos controls, podcasts and your Sonos music library. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nWave is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();

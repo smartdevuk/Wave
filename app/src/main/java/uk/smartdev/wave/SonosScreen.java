@@ -587,16 +587,18 @@ final class SonosScreen {
         if (previewTask!=null || (previewCount==now.tracks && SystemClock.elapsedRealtime()<previewDue))return;
         int ticket=++previewTicket;
         previewCount=now.tracks;
+        int totalHint=now.tracks>=track || preview==null?now.tracks:preview.total;
         Room r=house.leader();
         previewTask=reads.submit(()->{
             QueuePage found=null;
-            try {found=Sonos.queuePage(r.ip,Math.max(0,track-2),3);}catch(IOException ignored){}
+            try {found=Sonos.queuePreview(r.ip,track,totalHint);}catch(IOException ignored){}
             final QueuePage result=found;
             ui.post(()->{
                 if(ticket!=previewTicket)return;
                 previewTask=null;
                 if(!current(r)||!queued()||now.track!=track)return;
-                boolean ok=result!=null && result.total>=track && !result.items.isEmpty();
+                if(previewCount!=now.tracks){updatePreview();return;}
+                boolean ok=result!=null;
                 previewDue=SystemClock.elapsedRealtime()+(ok?14000:4000);
                 if(ok)presentQueue(result);
                 else if(preview==null)queuePosition.setText("Tap to open");

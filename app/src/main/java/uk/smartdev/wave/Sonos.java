@@ -627,6 +627,27 @@ public final class Sonos {
             throw new IOException("Invalid queue range.");
         return browse(ip,"Q:0",offset,count);
     }
+    private static final int PREVIEW_SIZE=10;
+    private static int previewOffset(int track,int total){
+        // Keep the previous track within reach. At the end, fill the remaining
+        // spaces with earlier tracks instead of shrinking the preview.
+        int offset=Math.max(0,track-2);
+        return total>=track ? Math.min(offset,Math.max(0,total-PREVIEW_SIZE)) : offset;
+    }
+    static QueuePage queuePreview(String ip,int track,int totalHint) throws IOException {
+        if(track<1 || track>100000)throw new IOException("Invalid queue position.");
+        int offset=previewOffset(track,totalHint);
+        // GetMediaInfo may omit NrTracks or the queue may have changed since
+        // polling. Trust Browse and retry once if the window needs to shift.
+        for(int attempt=0;attempt<2;attempt++){
+            QueuePage page=queuePage(ip,offset,PREVIEW_SIZE);
+            if(page.total<track)break;
+            int corrected=previewOffset(track,page.total);
+            if(corrected==offset)return page;
+            offset=corrected;
+        }
+        throw new IOException("The queue changed. Refresh and try again.");
+    }
     private static List<Item> browse(String ip,String source) throws IOException {
         return browse(ip,source,0,10000).items;
     }
