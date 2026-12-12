@@ -1,57 +1,57 @@
-# Wave for Android
-
-Play music and podcasts through Sonos, group rooms and control the queue from one Android app. Wave also streams eligible audio from other apps on your phone.
-
-**[Download Wave 2.7.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.7.0.apk)** · [SHA-256 checksum](downloads/SHA256SUMS) · [Watch the 32-second walkthrough](media/demo.mp4?raw=1) · [User guide](GUIDE.md)
-
-Android 10 or later. Connect to the same home network as your speakers. Already using Wave? Install the signed APK over your current version to keep your playlists, subscriptions and play counts.
-
 <p align="center">
-  <img src="media/demo.gif" width="30%" alt="Wave in motion, from choosing music to controlling playback and grouping speakers">
-  <img src="media/sonos.png" width="30%" alt="Sonos waveform, playback controls, group volume and queue">
-  <img src="media/rooms.png" width="30%" alt="Rooms panel with group and individual volume controls">
+  <a href="https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4"><img src="media/demo.gif" width="100%" alt="Wave for Android. A song plays in three Sonos rooms as the listener drags the playhead along its waveform."></a>
 </p>
 
-## Play something
+**Wave is an everyday alternative to the Sonos app on Android.** Start an album in the kitchen, add the living room and turn down just the kitchen. When a song catches your ear, hold it in the queue to save it to a playlist. The music keeps playing.
 
-- **Music** — Search artists, songs and albums as you type. Tap a genre for a mix, or hold it to preview the selection. Hold tracks and albums to build playlists. Play from the beginning, shuffle, or tap any song to start there.
-- **Sonos** — Drag the wave to seek. Tap the room name to group speakers or adjust individual levels. Tap a song in the ten-track preview to play it, or hold a library song or the current cover to add it to a playlist.
-- **Podcasts** — Subscribe by search, feed URL or OPML. Choose phone or Sonos playback. The phone player has chapters, speed control, bookmarks, downloads, Up next and Recent.
-- **Stream** — Send eligible Android media audio to a speaker or group. Capture requires Android approval. Some apps block capture and the stream has a short delay.
+**[Download Wave 2.7.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.7.0.apk)** · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [User guide](GUIDE.md) · [SHA-256](downloads/SHA256SUMS)
 
-<p align="center">
-  <img src="media/music.png" width="30%" alt="Quick play, playlists and a five-song preview of Most played">
-  <img src="media/search.png" width="30%" alt="Live matches grouped by artist, track and album">
-  <img src="media/podcasts.png" width="30%" alt="Podcast playing on the phone with a queue of upcoming episodes">
-</p>
+You’ll need Android 10 or later and an existing Sonos system on the same home network. Keep the official Sonos app for setup, firmware updates and managing music services. Already using Wave? Install the signed APK over your current version to keep your playlists, subscriptions and play counts.
 
-[Album picks offline](media/album-picks.png) · [See the full ranking](media/ranking.png) · [Preview a mix](media/mix.png) · [Open a playlist](media/playlist.png) · [Save a song](media/save.png) · [Ten-track preview](media/queue10.png) · [Full queue](media/queue.png) · [Stream from the phone](media/stream.png)
-
-The screenshots and walkthrough show Wave’s Android views with simulated speakers and sample music. The walkthrough shows version 2.3. The Music overview and ranking screenshots show 2.4. The Sonos player, Album picks and playlist chooser show 2.6. The queue preview is unchanged from 2.5. The music source screens show 2.7.
-
-**[Sonos waveforms](GUIDE.md#sonos-waveforms)** use the audio in a downloaded or relayed podcast, a linked music folder or a file of measurements you can make on a computer. When Wave cannot read a track, a repeating pattern shows playback progress.
-
-## Find music you already own
-
-**Sonos is the default music source.** No Plex account or extra server is required. If your collection is bigger than the Sonos index, choose **Settings & help → Music source → Plex Media Server**. [Set up Plex with a shared music folder](GUIDE.md#using-plex).
-
-Wave can browse Plex, search its tracks and build mixes from the same files your speakers can already access. The speakers play directly from the share. Changing libraries leaves your queue, group and volume alone. Separate local indexes let you search during the first scan and resume after an interruption.
+## One screen for the song, the rooms and the queue
 
 <p align="center">
-  <img src="media/music-source.png" width="30%" alt="Music source settings with the Sonos library selected">
-  <img src="media/plex-connect.png" width="30%" alt="Connect to Plex through a browser or manually">
-  <img src="media/shared-folders.png" width="30%" alt="Match a Plex folder to the existing Sonos music share">
+  <img src="media/sonos.png" width="31%" alt="Now playing with a measured waveform, group volume and the current song highlighted in the queue">
+  <img src="media/rooms.png" width="31%" alt="Three rooms grouped together with separate volume sliders and a fourth room ready to join">
+  <img src="media/save.png" width="31%" alt="Saving the playing song to Evening mix from the queue">
 </p>
 
-**Most played** counts library tracks played through Wave. **UK hits** matches current and historical charts against your library, including 1980s and 1990s selections. **Album picks** shuffles up to eight albums you own from a snapshot of the worldwide Spotify top 100 by total streams.
+- **Follow the music.** Tap or drag the waveform to skip ahead. The white line marks your place.
+- **Move between rooms.** Tap the room name to add or remove speakers, adjust one room or switch groups. The volume slider on the player controls the whole group.
+- **Choose what’s next.** Tap a song in the [ten-track preview](media/queue10.png) to jump to it. Open the [full queue](media/queue.png) to reorder or remove tracks. Hold a library song or the current cover to save it to a Wave playlist.
+- **Fine-tune the sound.** Adjust bass and treble by room or set a sleep timer. A compatible Beam also gives you speech enhancement and night mode.
 
-Both rankings show five songs. **Play all** starts the full selection in order. **View all** opens up to 100 songs on a separate page where you can start partway through, shuffle the selection or save it. **Shuffle queue** on the Sonos player includes older tracks already in that queue.
+The demo uses Wave 2.7’s Android interface, simulated rooms and an original instrumental, *Winding Roads*. The waveform comes from the track itself. [Link a music folder or import measurements](GUIDE.md#sonos-waveforms) to see the shape of your own songs. When Wave can’t read the audio, a repeating pattern shows playback progress.
 
-**Album picks** uses your own library’s artwork first. The APK includes [all 100 backup thumbnails](app/src/main/assets/charts/ALBUMS.md), so the shelf works without internet access. Each household sees only albums from its own library.
+## Pick something to play
 
-**Online album artwork** is on by default. To fill other gaps on screen, Wave can send the artist and album name to [MusicBrainz](https://musicbrainz.org/) and fetch images from the [Cover Art Archive](https://coverartarchive.org/). You can turn this off in **Settings & help**. Wave remembers your choice across updates.
+<p align="center">
+  <img src="media/music.png" width="31%" alt="Genre shortcuts, a playlist and the five most played songs">
+  <img src="media/search.png" width="31%" alt="Search results for light across artists, songs and albums">
+  <img src="media/podcasts.png" width="31%" alt="Phone podcast player with episode artwork, speed controls and Up next">
+</p>
 
-The chart providers receive no track list or listening history. [How indexing, chart matching and storage work](GUIDE.md#music)
+**Your music.** See results as you type, tap a genre to start a mix or hold it to [preview the selection](media/mix.png). [Your playlists](media/playlist.png) sit just below Quick play. Start at the beginning, shuffle or tap any song to begin there.
+
+**Most played and UK hits.** Revisit the songs you play most in Wave or find the hits you own from the ’80s, ’90s and other eras. Both lists show five songs, with **Play all** and [View all](media/ranking.png) for up to 100. [Album picks](media/album-picks.png) shuffles up to eight albums you own from a snapshot of Spotify’s 100 most streamed albums worldwide.
+
+**[Podcasts](GUIDE.md#podcasts).** Search for a show, paste a feed or import subscriptions with OPML. Play an episode on Sonos or listen on your phone with downloads, speed controls, bookmarks and chapters. On the [Sonos tab](GUIDE.md#sonos), play saved radio stations or open a supported podcast favourite to choose an episode.
+
+**[Audio from other apps](GUIDE.md#stream-phone-audio).** Use [Stream](media/stream.png) to share eligible Android audio with a room or group. Android asks for permission, some apps block capture and there’s a short delay.
+
+## Sonos by default, Plex if you want it
+
+Wave uses your **Sonos music library** out of the box. If Plex indexes more of your collection, [connect a local Plex Media Server](GUIDE.md#using-plex) and match its music folder to the share your speakers already use.
+
+With either catalogue, Sonos reads compatible music files directly from the share. Once the songs are queued, you can close Wave and the music keeps playing. Switching catalogues leaves your queue, rooms and volume alone.
+
+[Choose a music source](media/music-source.png) · [Connect to Plex](media/plex-connect.png) · [Match shared folders](media/shared-folders.png) · [Search large libraries](GUIDE.md#search-and-large-libraries)
+
+## Artwork and privacy
+
+Wave looks for covers in your library first. The app includes [100 fallback covers](app/src/main/assets/charts/ALBUMS.md) for Album picks, so those work offline. **Online album artwork** is on by default. For missing covers, Wave can send artist and album names to [MusicBrainz](https://musicbrainz.org/) and fetch images from the [Cover Art Archive](https://coverartarchive.org/). You can turn this off in **Settings & help**.
+
+Wave matches charts on your phone. Chart providers never receive your track list or listening history. [Data and device access](GUIDE.md#data-and-device-access)
 
 ## Build and test
 

@@ -1,12 +1,25 @@
 # Wave 2.7.0 guide
 
-[Download the Android app](downloads/Wave-2.7.0.apk?raw=1) · [Watch the walkthrough](media/demo.mp4) · [Back to the project](README.md)
+[Download the Android app](downloads/Wave-2.7.0.apk?raw=1) · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [Back to the project](README.md)
 
 **Updating from an earlier Wave build** — Open the APK and choose Update. Versions 2.5, 2.6 and 2.7 use the same application ID and signing certificate. Keep the existing installation to retain local playlists, listening history, subscriptions and downloads. To bring subscriptions from a separate podcast app, export OPML there and import it in Wave.
 
 ## First listen
 
-1. Connect to the same trusted home Wi-Fi as the speakers. Start with a single room at a low volume. Wave discovers the rooms automatically. If discovery fails, choose **Enter speaker IP** and supply the private IPv4 address of one player.
+Wave controls an existing Sonos system. Use the official Sonos app to set up new speakers, manage services and install firmware updates.
+
+1. Connect your phone to the same trusted home Wi-Fi as your speakers. Wave discovers rooms automatically. If discovery fails, choose **Enter speaker IP** and supply the private IPv4 address of one player.
+2. Open **Sonos**. If music is already playing, tap the room name and use **Choose group** to select the room you want to control. Start at a low volume.
+3. To start something new, open **Music**, check the destination at the top and tap a genre under **Quick play** or search for a song. Wave uses your Sonos music library by default. You can also open **Podcasts** and select a room under an episode.
+4. When playback starts, Wave opens **Sonos**. Tap the room name to bring in another room or change just its volume. Drag the waveform to seek. Hold a library song in the queue to save it to a playlist.
+
+[See the player](media/sonos.png) · [Group rooms](media/rooms.png) · [Save a song](media/save.png) · [Set up waveforms](#sonos-waveforms) · [Browse with Plex](#using-plex)
+
+## Stream phone audio
+
+For audio from another Android app, open **Stream**. Music from your library and podcasts sent directly to Sonos work without starting a phone stream.
+
+1. Check that your phone and speakers are on the same trusted Wi-Fi and start with the room volume low.
 2. Tap the destination below **Phone audio** to choose a room or an existing Sonos group. **Main** is the room that receives the stream. Tap **+** to add a room or the tick to remove one. Grouping takes effect immediately, including in the Sonos app. Groups stay together when you stop.
 3. Choose **Start streaming**. This replaces playback on the selected group. Approve Android audio and sharing prompts. Choose the entire screen if offered. Notification permission gives you a Stop control while another app is open.
 4. Open your usual player and press play. Wait a few seconds. If the phone also plays, tap **Mute phone** beside the destination or in the stream notification. Check the Wave meter. This changes phone media volume independently of the room. Tap **Unmute phone** to restore. Automatic phone muting is off by default.
@@ -14,7 +27,7 @@
 
 A stereo pair or a Beam with bonded surrounds is a single Sonos room. Wave leaves those bonds intact. If another room leads a different multi-room group, select that group and remove its other rooms before adding its main room here. Speakers must be in the same household and compatible Sonos system to group together.
 
-## Stream shortcuts
+### Stream shortcuts
 
 * Tap the bookmark beside **Rooms** to save the current group with a name, apply a preset, or restore a previous selection when available. Presets store the main room and membership only. Wave checks availability first. If a room goes offline during a change, refresh and check membership.
 * Tap a room’s speaker icon to mute it. During a stream the phone volume keys control the selected group with Wave open. You can also control a podcast sent directly to a room. Android may give the keys to another app in the background. A short message names the target and its percentage when Wave handles the buttons. The active notification shows the level even when Android limits pop-ups. Allow notifications for Wave.
@@ -28,7 +41,7 @@ Starting a song, quick mix, playlist or direct Sonos podcast opens **Sonos** aft
 
 Tap the **room name** above the artwork or the **speaker icon** next to the volume slider to open the mixer. Add or remove rooms, adjust individual levels or use **Choose group** to switch destinations. The slider below the playback buttons controls the selected room or group.
 
-**Save a song while listening.** Hold a library track in either queue, or hold the current album cover. Choose an existing Wave playlist or **New playlist**. A tick shows playlists that already contain the song. You can also open **View all** and choose **Add to playlist** from the song’s menu. Playback, queue order and your place in the list stay unchanged. Only Sonos music library tracks have a file reference Wave can save this way.
+**Save a song while listening.** Hold a library track in either queue, or hold the current album cover. Choose an existing Wave playlist or **New playlist**. A tick shows playlists that already contain the song. You can also open **View all** and choose **Add to playlist** from the song’s menu. Playback, queue order and your place in the list stay unchanged. This shortcut needs a library track with a file reference in the Sonos queue.
 
 The player shows up to ten songs in the queue, highlighting the current one. Usually you see one previous track and eight following. At either end Wave shifts the preview to fill the space. Shorter queues appear in full. Tap a track to jump, use the previous or next button, or open **View all**. For a long queue, tap the page range to jump to a particular number. You can move and remove tracks. Clearing the queue requires confirmation. Wave rechecks the queue before edits.
 
