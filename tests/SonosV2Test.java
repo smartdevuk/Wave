@@ -119,6 +119,37 @@ public final class SonosV2Test {
                 +"</TrackDuration><TrackURI>trackid</TrackURI><TrackMetaData>"+xml(track)+"</TrackMetaData>");
     }
 
+    static void mode(String value){
+        expect(AV,"GetTransportSettings","<PlayMode>"+value+"</PlayMode>");
+    }
+    static void queueSource(){
+        expect(AV,"GetMediaInfo","<CurrentURI>x-rincon-queue:"+ID+"#0</CurrentURI>");
+    }
+    static void shuffle() throws IOException {
+        Sonos.Room room=new Sonos.Room(ID,"Playing room",IP,ID);
+        for(String[] pair:new String[][]{{"NORMAL","SHUFFLE_NOREPEAT"},{"REPEAT_ALL","SHUFFLE"},{"REPEAT_ONE","SHUFFLE_REPEAT_ONE"}}){
+            for(boolean desired:new boolean[]{true,false}){
+                String before=pair[desired?0:1],after=pair[desired?1:0];
+                mode(before);queueSource();
+                expect(AV,"SetPlayMode","","NewPlayMode",after);
+                mode(after);
+                Sonos.QueueMode confirmed=Sonos.shuffleQueue(room,desired);
+                check(confirmed.name().equals(after) && confirmed.shuffled()==desired,"Repeat-preserving shuffle");
+            }
+        }
+        mode("SHUFFLE");queueSource();
+        check(Sonos.shuffleQueue(room,true)==Sonos.QueueMode.SHUFFLE,"Another controller already enabled shuffle");
+        mode("NORMAL");queueSource();
+        expect(AV,"SetPlayMode","","NewPlayMode","SHUFFLE_NOREPEAT");
+        mode("NORMAL");
+        check(!Sonos.shuffleQueue(room,true).shuffled(),"Use readback if the speaker ignored the change");
+        mode("UNKNOWN");
+        rejected(()->Sonos.shuffleQueue(room,true));
+        mode("NORMAL");
+        expect(AV,"GetMediaInfo","<CurrentURI>x-sonos-htastream:"+ID+":spdif</CurrentURI>");
+        rejected(()->Sonos.shuffleQueue(room,true));
+        rejected(()->Sonos.shuffleQueue(new Sonos.Room(ID,"Moved room",IP,"RINCON_OTHER"),true));
+    }
     static void media() throws IOException {
         String source=HEAD+"<item><dc:title>My station</dc:title></item></DIDL-Lite>";
         String track=HEAD+"<item><dc:title>Rock &amp; roll</dc:title><dc:creator>A &amp; B</dc:creator>"
@@ -307,7 +338,7 @@ public final class SonosV2Test {
                     return new URL(fixture,url.getPath()).openConnection(proxy);
                 }
             });
-            controls(); media(); library(); favourites();
+            controls(); media(); shuffle(); library(); favourites();
             check(pending.isEmpty(),"Some expected requests weren't made");
         } finally {
             server.stop(0);

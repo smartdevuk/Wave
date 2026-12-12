@@ -114,6 +114,7 @@ public class ScreenTest {
       final java.util.List<String> commands =new java.util.concurrent.CopyOnWriteArrayList<>();
       java.util.concurrent.atomic.AtomicInteger queueSize=new java.util.concurrent.atomic.AtomicInteger(8);
       final List<String> seeks=new java.util.concurrent.CopyOnWriteArrayList<>();
+      java.util.concurrent.atomic.AtomicReference<String> mode=new java.util.concurrent.atomic.AtomicReference<>("NORMAL");
       URL.setURLStreamHandlerFactory(protocol -> !"http".equals(protocol)?null:new URLStreamHandler(){
         @Override protected URLConnection openConnection(URL url,Proxy proxy) { return openConnection(url); }
         @Override protected URLConnection openConnection(URL url) {
@@ -142,6 +143,10 @@ public class ScreenTest {
                         for(int i=favourites?2:start;i<start+count;i++) didl+="<item><dc:title>Testing "+i+"</dc:title><dc:creator>Subtitle</dc:creator><res>https://example.org/audio.mp3</res></item>";
                         didl+="</DIDL-Lite>";
                         String result="<CurrentLoudness>1</CurrentLoudness><CurrentBass>-2</CurrentBass><CurrentTreble>3</CurrentTreble><CurrentValue>1</CurrentValue><CurrentTransportState>PLAYING</CurrentTransportState>";
+                        if(action.equals("GetMediaInfo"))result="<CurrentURI>x-rincon-queue:RINCON_A#0</CurrentURI>";
+                        if(action.equals("GetPositionInfo"))result="<Track>2</Track><RelTime>00:01:10</RelTime><TrackDuration>00:05:37</TrackDuration>";
+                        if(action.equals("SetPlayMode"))mode.set(request.split("<NewPlayMode>")[1].split("<")[0]);
+                        if(action.equals("GetTransportSettings"))result="<PlayMode>"+mode.get()+"</PlayMode>";
                         if(action.equals("Browse")) result="<Result>"+didl.replace("<","&lt;").replace(">","&gt;")+"</Result><TotalMatches>"+total+"</TotalMatches><NumberReturned>"+count+"</NumberReturned><UpdateID>2</UpdateID>";
                         xml="<s:Envelope xmlns:s='http://schemas.xmlsoap.org/soap/envelope/'><s:Body><u:"+action+"Response xmlns:u='urn:test'>"+result+"</u:"+action+"Response></s:Body></s:Envelope>";
                     }
@@ -162,15 +167,43 @@ public class ScreenTest {
 
       set(screen,"polling",true); set(screen,"selected","RINCON_A|192.168.5.12");
       Sonos.Now n=new Sonos.Now(); n.state="PLAYING";n.title="Blue in Green";n.album="Kind of Blue";n.artist="Miles Davis";n.duration=337;n.position=145;n.uri="x-rincon-queue:RINCON_A#0";n.track=2;
+      n.queueMode=Sonos.QueueMode.NORMAL;
       set(screen,"now",n);set(screen,"timestamp",android.os.SystemClock.elapsedRealtime());
       screen.refresh(); snapshot(a,"ready");
       assertEquals("Pause",((View)get(screen,"centre")).getContentDescription());
       View window=a.getWindow().getDecorView();
-      View prior=awaitView(window,"Play previous track Testing 0");
+      View prior=awaitView(window,"Play queue track 1, Testing 0");
       assertNotNull(action(window,"Restart Testing 1"));
-      assertNotNull(action(window,"Play next track Testing 2"));
+      assertNotNull(action(window,"Play queue track 3, Testing 2"));
       assertEquals("2 of 8",((TextView)get(screen,"queuePosition")).getText().toString());
       snapshot(a,"preview");
+      View shuffle=action(window,"Shuffle entire queue");
+      assertNotNull(shuffle);
+      assertFalse(shuffle.isSelected());
+      // Another controller changes repeat after the previous UI poll.
+      mode.set("REPEAT_ALL");
+      assertTrue(shuffle.performClick());
+      awaitCommand(commands,"SetPlayMode",screen);
+      assertEquals("SHUFFLE",mode.get());
+      assertTrue(shuffle.isSelected());
+      snapshot(a,"shuffled");
+      assertTrue(action(window,"Turn off queue shuffle").performClick());
+      awaitCommand(commands,"SetPlayMode",screen);
+      assertFalse(shuffle.isSelected());
+      assertEquals("REPEAT_ALL",mode.get());
+      assertFalse(commands.contains("SetAVTransportURI"));
+      assertFalse(commands.contains("Seek"));
+      assertFalse(commands.contains("RemoveAllTracksFromQueue"));
+      // A change from a second controller appears on the next poll without
+      // writing back or altering playback.
+      mode.set("SHUFFLE_NOREPEAT");
+      set(screen,"polling",false);
+      call(screen,"poll");
+      assertTrue(awaitView(window,"Turn off queue shuffle").isSelected());
+      assertEquals(2,Collections.frequency(commands,"SetPlayMode"));
+      set(screen,"polling",true);set(screen,"now",n);
+      mode.set("REPEAT_ALL");
+      screen.refresh();
       assertTrue(action(window,"Add or remove rooms").performClick());
       AlertDialog rooms=ShadowAlertDialog.getLatestAlertDialog();
       snapshot(a,"sheetRooms");
@@ -186,6 +219,7 @@ public class ScreenTest {
       assertEquals(Collections.singletonList("1"),seeks);
       n.state="STOPPED";n.duration=-1;n.title="";n.artist="";n.album="";n.uri="";
       screen.refresh(); snapshot(a,"idle");
+      assertFalse(shuffle.isShown());
       n.state="PLAYING"; n.uri="x-rincon-mp3radio://something";n.artist="Classical live";n.title="BBC Radio 3";
       screen.refresh(); snapshot(a,"radio");
       assertEquals("Stop radio",((View)get(screen,"centre")).getContentDescription());

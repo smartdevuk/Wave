@@ -88,6 +88,8 @@ public class LibraryIndexTest {
             await(()->!next.state().busy);
             assertEquals(3,s.calls.size());
             assertEquals("http://192.168.5.77:1400/getaa?i=0",next.search("Live Forever","",1).get(0).art);
+            assertEquals("http://192.168.5.77:1400/getaa?i=0",next.artFor("Oasis","Definitely Maybe").get(0));
+            assertEquals("http://192.168.5.77:1400/getaa?i=0",next.trackFor("x-file-cifs://nas/testing/0.flac").art);
             s.calls.clear();s.revision="15";
             next.start(ROOM,false);await(()->!next.state().busy);
             assertTrue(s.calls.contains("A:TRACKS@2"));
@@ -98,6 +100,73 @@ public class LibraryIndexTest {
             next.start(null,false);
             assertTrue(next.search("oasis","",5).isEmpty());
         } finally {next.close();}
+    }
+
+    private static Entry cover(String kind,String artist,String album,String file,String image){
+        boolean folder=kind.equals("album");
+        String uri=folder?"":"x-file-cifs://music/album/"+file;
+        String art=image.isEmpty()?"":"http://"+ROOM.ip+":1400/getaa?file="+image;
+        return new Entry(file,folder?album:file,artist,folder?"":album,art,uri,kind,folder,200,2);
+    }
+    @Test public void recoverAlbumArtAndQueueMetadata()throws Exception{
+        Context c=RuntimeEnvironment.getApplication();
+        List<Entry> tracks=Arrays.asList(
+                cover("track","The Group","Gold","bare",""),
+                cover("track","Another","Gold","other","other.jpg"),
+                cover("track","The Group","Gold (Remastered)","edition","remaster.jpg"),
+                cover("track","The Group","Gold","one","cover.jpg"),
+                cover("track","The Group","Gold","two","two.jpg"),
+                cover("track","The Group","Gold","three","three.jpg"),
+                cover("track","The Group","Gold","four","four.jpg"),
+                cover("track","Various Artists","Gold","mix","mix.jpg"),
+                cover("track","Various Artists","Gold","empty",""));
+        List<Entry> albums=Arrays.asList(
+                cover("album","The Group","Gold","a","cover.jpg"),
+                cover("album","Various Artists","Gold","b","ambiguous.jpg"));
+        List<String> calls=new CopyOnWriteArrayList<>();
+        LibraryIndex.Reader source=(ip,id,offset,limit)->{
+            calls.add(id);
+            List<Entry> rows=MusicCatalog.ALBUMS.equals(id)?albums:
+                    MusicCatalog.TRACKS.equals(id)?tracks:Collections.emptyList();
+            return new Page(rows,rows.size(),"7");
+        };
+        LibraryIndex index=new LibraryIndex(c,null,source);
+        try{
+            index.start(ROOM,true);await(()->!index.state().busy);
+            assertTrue(index.state().error,index.state().complete);
+            String base="http://"+ROOM.ip+":1400/getaa?file=";
+            List<String> expected=Arrays.asList(base+"cover.jpg",base+"two.jpg",base+"three.jpg");
+            assertEquals(expected,index.artFor("the group"," Gold "));
+            assertEquals(expected,index.artFor(null,null,index.trackFor(tracks.get(0).uri)));
+            assertEquals(expected,index.artFor("The Group","Gold",index.trackFor(tracks.get(4).uri)));
+            assertEquals(base+"four.jpg",index.artFor(null,null,index.trackFor(tracks.get(6).uri)).get(1));
+            assertEquals(Collections.singletonList(base+"remaster.jpg"),index.artFor("The Group","Gold (Remastered)"));
+            assertEquals(Collections.singletonList(base+"other.jpg"),index.artFor("Another","Gold"));
+            assertTrue(index.artFor("The Group","Gold (Deluxe)").isEmpty());
+            assertTrue(index.artFor(null,"Gold").isEmpty());assertTrue(index.artFor("Unknown","Gold").isEmpty());
+            assertTrue(index.artFor("Various Artists","Gold").isEmpty());
+            assertEquals(Collections.singletonList(base+"mix.jpg"),index.artFor(null,null,index.trackFor(tracks.get(7).uri)));
+            assertTrue(index.artFor(null,null,index.trackFor(tracks.get(8).uri)).isEmpty());
+            Entry found=index.trackFor(tracks.get(0).uri);
+            assertEquals("Gold",found.album);assertEquals("The Group",found.artist);
+            assertNull(index.trackFor(null));assertNull(index.trackFor("x-file-cifs://music/album/%"));
+            assertEquals(3,calls.size());
+        }finally{index.close();}
+        // Recreate the 2.3 layout, then upgrade without rescanning the library.
+        try(android.database.sqlite.SQLiteDatabase db=c.openOrCreateDatabase("wave-library-index.db",Context.MODE_PRIVATE,null)){
+            for(String name:new String[]{"track_link","track_covers","album_covers"})db.execSQL("DROP INDEX "+name);
+            db.setVersion(1);
+        }
+        LibraryIndex upgrade=new LibraryIndex(c,null,(ip,id,start,limit)->{throw new IOException("Offline");});
+        try{
+            upgrade.start(ROOM,false);await(()->!upgrade.state().busy);
+            assertTrue(upgrade.state().complete);
+            assertEquals(3,upgrade.artFor("The Group","Gold").size());
+            assertEquals("Gold",upgrade.trackFor(tracks.get(0).uri).album);
+            upgrade.start(null,false);
+            assertTrue(upgrade.artFor("The Group","Gold").isEmpty());
+            assertNull(upgrade.trackFor(tracks.get(0).uri));
+        }finally{upgrade.close();}
     }
 
     @Test public void largeLibrary()throws Exception {
@@ -132,6 +201,11 @@ public class LibraryIndexTest {
             start=System.nanoTime();
             assertEquals("Song 49999",warm.hits(chart,100).get(0).title);
             System.out.println("Repeated chart query "+ms(start)+" ms");
+            start=System.nanoTime();
+            assertEquals("Song 49999",warm.trackFor("x-file-cifs://nas/testing/49999.flac").title);
+            assertEquals(3,warm.artFor("Beyoncé","Lemonade").size());
+            assertTrue(warm.artFor("Beyoncé","Unknown Edition").isEmpty());
+            System.out.println("Queue metadata and two cover queries "+ms(start)+" ms");
             assertEquals(3,s.calls.size());
         } finally {warm.close();}
     }

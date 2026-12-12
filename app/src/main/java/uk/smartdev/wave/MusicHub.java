@@ -117,7 +117,7 @@ final class MusicHub {
     }
     boolean back(){
         if(!editing.isEmpty()){closeEditor();return true;}
-        if(ranks.full){ranks.full=false;screen.redraw();a.scrollTop();return true;}
+        if(ranks.full){ranks.back();return true;}
         if(adding() && screen.isHome()){finishAdding();return true;}
         return false;
     }

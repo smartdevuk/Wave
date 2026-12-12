@@ -8,7 +8,7 @@ import java.net.*;
 import java.util.*;
 import java.io.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -23,13 +23,12 @@ import static org.junit.Assert.*;
 @Config(sdk=35, qualifiers="w342dp-h740dp-xxhdpi")
 public class MusicScreenTest {
     private final List<String> log=new CopyOnWriteArrayList<>();
-    private final AtomicReference<String> lastBrowse=new AtomicReference<>("");
-    private static String tag(String xml,String field) {
+    static String tag(String xml,String field) {
         return xml.split("<"+field+">",2)[1].split("</"+field+">",2)[0];
     }
-    private String result(String action, String xml) {
+    static String result(String action, String xml) {
         if ("Browse".equals(action)) {
-            String id=tag(xml,"ObjectID"); lastBrowse.set(id);
+            String id=tag(xml,"ObjectID");
             if(id.equals("Q:0"))return "<TotalMatches>14</TotalMatches><NumberReturned>1</NumberReturned>";
             int start=Integer.parseInt(tag(xml,"StartingIndex"));
             boolean meta=xml.contains("BrowseMetadata"), albums=meta || id.startsWith("A:ALBUM") && !id.contains("/");
@@ -50,7 +49,7 @@ public class MusicScreenTest {
             return "<FirstTrackNumberEnqueued>7</FirstTrackNumberEnqueued><NumTracksAdded>4</NumTracksAdded>";
         return "";
     }
-    private void install() {
+    static void install(BiFunction<String,String,String> speaker) {
         URL.setURLStreamHandlerFactory(protocol->!"http".equals(protocol)?null:new URLStreamHandler() {
             public URLConnection openConnection(URL u,Proxy p){return openConnection(u);}
             protected URLConnection openConnection(URL u) {
@@ -64,22 +63,21 @@ public class MusicScreenTest {
                     public InputStream getInputStream()throws IOException{
                         String xml=out.toString("UTF-8");
                         String action=xml.split("<u:")[1].split(" ")[0];
-                        log.add(action);
-                        String full="<s:Envelope xmlns:s='http://schemas.xmlsoap.org/soap/envelope/'><s:Body><u:"+action+"Response xmlns:u='urn:test'>"+result(action,xml)+"</u:"+action+"Response></s:Body></s:Envelope>";
+                        String full="<s:Envelope xmlns:s='http://schemas.xmlsoap.org/soap/envelope/'><s:Body><u:"+action+"Response xmlns:u='urn:test'>"+speaker.apply(action,xml)+"</u:"+action+"Response></s:Body></s:Envelope>";
                         return new ByteArrayInputStream(full.getBytes("UTF-8"));
                     }
                 };
             }
         });
     }
-    private static View find(View root,String desc,Class<?> cls) {
+    static View find(View root,String desc,Class<?> cls) {
         if ((cls!=null && cls.isInstance(root)) || (desc!=null && desc.contentEquals(String.valueOf(root.getContentDescription())))) return root;
         if(root instanceof ViewGroup) for(int i=0;i<((ViewGroup)root).getChildCount();i++) {
             View v=find(((ViewGroup)root).getChildAt(i),desc,cls); if(v!=null)return v;
         }
         return null;
     }
-    private static void await(BooleanSupplier ready) throws Exception {
+    static void await(BooleanSupplier ready) throws Exception {
         long until=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
         do {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
@@ -88,11 +86,11 @@ public class MusicScreenTest {
         } while(System.nanoTime()<until);
         fail("Timed out waiting for music UI");
     }
-    private static void click(View root,String desc) throws Exception {
+    static void click(View root,String desc) throws Exception {
         await(()->find(root,desc,null)!=null);
         assertTrue(desc,find(root,desc,null).performClick());
     }
-    private static int tab(MainActivity a){
+    static int tab(MainActivity a){
         try{java.lang.reflect.Field f=MainActivity.class.getDeclaredField("tab");f.setAccessible(true);return f.getInt(a);}
         catch(Exception e){throw new AssertionError(e);}
     }
@@ -100,7 +98,7 @@ public class MusicScreenTest {
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a=c.get();
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(300,TimeUnit.MILLISECONDS);
-            install();
+            install((action,xml)->{log.add(action);return result(action,xml);});
             a.house.problem=a.house.busy="";
             a.house.selected="RINCON_A";
             a.house.rooms=Collections.singletonList(new Sonos.Room("RINCON_A","Kitchen","192.168.5.12","RINCON_A"));

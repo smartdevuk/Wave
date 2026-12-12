@@ -41,7 +41,9 @@ final class SonosScreen {
     private Icon centre, statusDot;
     private View back, next, episodeLink, queueLink;
     private LinearLayout queuePreview, neighbours;
-    private TextView queuePosition;
+    private TextView queuePosition, shuffleLabel;
+    private LinearLayout shuffleControl;
+    private Glyph shuffleIcon;
     private int previewTrack, previewCount, previewTicket;
     private long previewDue;
     private Future<?> previewTask;
@@ -155,6 +157,11 @@ final class SonosScreen {
         reads.execute(()->{
             Now value=null;
             try { value=Sonos.now(ip); } catch (Exception ignored) {}
+            // Only the active queue screen needs settings. Radio, podcast, TV
+            // and background playback monitoring still use the shorter poll.
+            if(value!=null && value.track>0 && value.uri.startsWith("x-rincon-queue:")){
+                try{value.queueMode=Sonos.queueMode(ip);}catch(IOException ignored){}
+            }
             final Now result=value;
             ui.post(()->{
                 if (view!=generation) return;
@@ -386,8 +393,14 @@ final class SonosScreen {
         title.setText(name);
         artist.setText(by); artist.setVisibility(by.isEmpty()?View.GONE:View.VISIBLE);
         album.setText(extra); album.setVisibility(extra.isEmpty() || extra.equals(by)?View.GONE:View.VISIBLE);
-        String artKey=url+"\n"+fallback;
-        if(!artwork.equals(artKey)){artwork=artKey;Artwork.load(cover,url,fallback,96);}
+        boolean library=loaded && !capture && podcast==null && !tv() && error.isEmpty() &&
+                MusicHistory.library(now.trackUri);
+        String artKey=url+"\n"+fallback+(library?"\n"+now.trackUri+"\n"+by+"\n"+extra:"");
+        if(!artwork.equals(artKey)){
+            artwork=artKey;
+            if(library)Artwork.music(cover,url,by,extra,now.trackUri,96);
+            else Artwork.load(cover,url,fallback,96);
+        }
         boolean seekable=loaded && !tv() && !capture && !radio() && now.duration>0 && now.position>=0;
         timeline.setVisibility(seekable?View.VISIBLE:View.GONE);
         if(seekable && !scrubbing) {
@@ -485,14 +498,31 @@ final class SonosScreen {
         queuePreview.setVisibility(View.GONE);
         a.gap(queuePreview,14);
         LinearLayout header=a.row();
-        header.addView(a.title("Queue",21));a.gap(header,12);
-        queuePosition=a.label("",13,SUB);a.ellipsise(queuePosition);
-        a.flex(header,queuePosition,WRAP_CONTENT);
-        header.addView(a.label("View all",14,PURPLE));a.gap(header,5);
+        boolean compact=a.getResources().getConfiguration().screenWidthDp<390;
+        LinearLayout info=compact?a.col():a.row();
+        info.addView(a.title("Queue",compact?19:21));a.gap(info,compact?2:10);
+        queuePosition=a.label("",compact?12:13,SUB);a.ellipsise(queuePosition);
+        info.addView(queuePosition);
+        a.button(info,"Queue",v->browse(Collection.QUEUE));
+        a.flex(header,info,WRAP_CONTENT);a.gap(header,4);
+
+        shuffleControl=a.row();shuffleControl.setGravity(Gravity.CENTER);
+        shuffleControl.setMinimumWidth(a.dp(compact?116:129));
+        shuffleIcon=new Glyph("shuffle",PURPLE,18);
+        a.add(shuffleControl,shuffleIcon,20,22);a.gap(shuffleControl,5);
+        shuffleLabel=a.label("Shuffle queue",compact?12:13,PASTEL);
+        shuffleControl.addView(shuffleLabel);
+        a.pad(shuffleControl,compact?8:11,0,0);
+        a.button(shuffleControl,"Shuffle queue",v->toggleShuffle());
+        a.add(header,shuffleControl,WRAP_CONTENT,40);a.gap(header,compact?10:15);
+
+        LinearLayout all=a.row();
+        all.addView(a.label("View all",14,PURPLE));a.gap(all,3);
         Icon arrow=new Icon(a,"chevron",PURPLE,17);arrow.setRotation(-90);
-        a.add(header,arrow,18,23);
-        a.button(header,"Queue",v->browse(Collection.QUEUE));
-        a.add(queuePreview,header,MATCH_PARENT,45);a.gap(queuePreview,3);
+        a.add(all,arrow,18,23);
+        a.button(all,"View full queue",v->browse(Collection.QUEUE));
+        a.add(header,all,WRAP_CONTENT,44);
+        a.add(queuePreview,header,MATCH_PARENT,WRAP_CONTENT);a.gap(queuePreview,7);
         neighbours=a.col();neighbours.setBackground(a.box(PANEL,BORDER,16));queuePreview.addView(neighbours);
     }
     private void clearPreview(){
@@ -507,6 +537,37 @@ final class SonosScreen {
     private boolean queued(){
         return !capture() && now!=null && now.uri.startsWith("x-rincon-queue:") && now.track>0;
     }
+    private void drawShuffle(){
+        boolean known=now.queueMode!=null;
+        boolean on=known && now.queueMode.shuffled();
+        shuffleControl.setSelected(on);
+        shuffleControl.setBackground(a.touch(on?PURPLE:0xff2a2039,on?0:0xff4e3b67,13));
+        shuffleIcon.set("shuffle",on?DEEP:PURPLE);
+        shuffleLabel.setTextColor(on?DEEP:PASTEL);
+        shuffleLabel.setText(!known?"Check shuffle":on?"Shuffle on":"Shuffle queue");
+        String action=known?(on?"Turn off queue shuffle":"Shuffle entire queue"):"Read queue shuffle setting";
+        shuffleControl.setContentDescription(action);
+        shuffleControl.setTooltipText(action);
+        enable(shuffleControl,!changing && house.busy.isEmpty());
+    }
+    private void toggleShuffle(){
+        if(!queued() || changing || !house.busy.isEmpty())return;
+        if(now.queueMode==null){
+            // Never guess the current setting if the speaker did not report it.
+            due=0;poll();toast("Checking Sonos shuffle setting…");return;
+        }
+        boolean enabled=!now.queueMode.shuffled();
+        Sonos.QueueMode[] result=new Sonos.QueueMode[1];
+        commit(house.leader(),"Shuffle queue",r->result[0]=Sonos.shuffleQueue(r,enabled),()->{
+            if(!queued())return;
+            now.queueMode=result[0];
+            if(now.queueMode.shuffled()!=enabled)toast("Sonos hasn’t confirmed the change yet.");
+            else if(!enabled)toast("Queue shuffle off");
+            else if(now.queueMode==Sonos.QueueMode.SHUFFLE_REPEAT_ONE)
+                toast("Shuffle on. Repeat one is still active.");
+            else toast("Shuffling the entire Sonos queue");
+        });
+    }
     private void updatePreview(){
         boolean queued=queued();
         queuePreview.setVisibility(queued?View.VISIBLE:View.GONE);
@@ -515,6 +576,7 @@ final class SonosScreen {
             if(previewTrack!=0)clearPreview();
             return;
         }
+        drawShuffle();
         if(!visible || opening || !connected() || changing)return;
         int track=now.track;
         if(previewTrack!=track){
@@ -571,7 +633,7 @@ final class SonosScreen {
             }
             a.gap(row,7);
             FrameLayout art=artFrame(40);
-            Artwork.load((ImageView)art.getChildAt(1),item.art);
+            Artwork.queue((ImageView)art.getChildAt(1),item,40);
             a.add(row,art,40,40);a.gap(row,11);
             LinearLayout copy=a.col();
             TextView name=a.label(item.title,15,active?PASTEL:INK);a.ellipsise(name);copy.addView(name);
@@ -584,7 +646,8 @@ final class SonosScreen {
                 a.gap(row,6);
                 row.addView(a.label("Now",12,PURPLE));
             }else a.add(row,new Icon(a,"play",SUB,15),29,27);
-            String desc=active?"Restart ":item.index<current?"Play previous track ":"Play next track ";
+            // Queue neighbours are in saved order, even when the next track is random.
+            String desc=active?"Restart ":"Play queue track "+item.index+", ";
             a.button(row,desc+item.title,v->{
                 if(queued() && preview==page && current==now.track)play(room,Collection.QUEUE,item);
             });
@@ -822,7 +885,7 @@ final class SonosScreen {
                 cell.more.setFocusable(false);
             }
             cell.line.setContentDescription((current?"Current track, ":"")+action+name);
-            Artwork.load(cell.image,item.art);
+            Artwork.queue(cell.image,item,44);
             return cell.line;
         }
     }
@@ -1109,6 +1172,12 @@ final class SonosScreen {
                     c.drawArc(6.5f,6.5f,17.5f,17.5f,191,55,false,p);
                     c.drawArc(4.5f,4.5f,19.5f,19.5f,5,67,false,p);
                     c.drawArc(6.5f,6.5f,17.5f,17.5f,11,55,false,p); break;
+                case "shuffle":
+                    path.reset();path.moveTo(3,6);path.cubicTo(11,6,12,18,20,18);
+                    c.drawPath(path,p);lines(c,17,15,20,18,17,21);
+                    path.reset();path.moveTo(3,18);path.quadTo(7,18,9.5f,14.6f);
+                    path.moveTo(13.5f,9.4f);path.quadTo(16.5f,6,20,6);
+                    c.drawPath(path,p);lines(c,17,3,20,6,17,9);break;
                 case "queue":
                     lines(c,3,5,21,5); lines(c,3,11,12,11);lines(c,3,17,10,17);
                     lines(c,16,10,22,14.5f,16,19,16,10); break;

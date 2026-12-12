@@ -189,9 +189,14 @@ final class MusicScreen {
         drawShelf();
     }
     /** Only refresh the shelf when its data changes, keeping the rest of the page still. */
+    private boolean albumCoversReady,trackCoversReady;
     private void indexed(){
-        if(closed || !visible || !selected.equals(key()) || selected.isEmpty())return;
+        if(closed)return;
         LibraryIndex.State state=index.state();
+        if((state.albumsComplete && !albumCoversReady) || (state.tracksComplete && !trackCoversReady))
+            Artwork.refresh(a,false);
+        albumCoversReady=state.albumsComplete;trackCoversReady=state.tracksComplete;
+        if(!visible || !selected.equals(key()) || selected.isEmpty())return;
         finder.indexed();
         hub.ranks.indexed();
         if(checkedAlbums!=state.albums || albumsReady!=state.albumsComplete || (picks==null && !state.busy)){
@@ -592,7 +597,7 @@ final class MusicScreen {
         if (album) {
             TextView n=a.mono(String.valueOf(entry.track>0?entry.track:index),13,SUB);
             n.setGravity(Gravity.CENTER); a.add(select,n,27,28);
-        } else if (!entry.art.isEmpty() || !entry.folder || entry.kind.equals("playlist")) {
+        } else if (!entry.art.isEmpty() || !entry.folder || entry.kind.equals("playlist") || entry.kind.equals("album")) {
             a.add(select,new Cover(entry),43,43);
         } else a.add(select,new Glyph(entry.kind,PURPLE,23),27,29);
         a.gap(select,11);
@@ -687,10 +692,10 @@ final class MusicScreen {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             setBackground(a.box(0xff292137,0,11));
             addView(new Sleeve(a,item),MATCH_PARENT,MATCH_PARENT);
-            if (!item.art.isEmpty()) {
+            if (!item.art.isEmpty() || "album".equals(item.kind) || "track".equals(item.kind)) {
                 ImageView actual=new ImageView(a); actual.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 addView(actual,MATCH_PARENT,MATCH_PARENT);
-                Artwork.load(actual,item.art);
+                Artwork.music(actual,item,0);
             }
         }
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH) {

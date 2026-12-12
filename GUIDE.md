@@ -1,6 +1,6 @@
-# Wave 2.3.0 guide
+# Wave 2.4.0 guide
 
-[Download the Android app](downloads/Wave-2.3.0.apk?raw=1) · [Watch the walkthrough](media/demo.mp4) · [Back to the project](README.md)
+[Download the Android app](downloads/Wave-2.4.0.apk?raw=1) · [Watch the walkthrough](media/demo.mp4) · [Back to the project](README.md)
 
 **Updating from an earlier Wave build** — Open the APK and choose Update. Versions 1.0 through 2.3 use the same application ID and signing certificate. Keep the existing installation to retain local playlists, listening history, subscriptions and downloads. To bring subscriptions from a separate podcast app, export OPML there and import it in Wave.
 
@@ -27,6 +27,8 @@ A stereo pair or a Beam with bonded surrounds is a single Sonos room. Wave leave
 Starting a song, quick mix, playlist or direct Sonos podcast opens **Sonos** after the speaker accepts playback. Android Back returns you to where you started. Adding to the queue leaves the screen in place.
 
 Tap **Rooms** beside the volume control to add or remove rooms and adjust group or room levels without leaving the player. Use the room name above the artwork to switch destinations. On a queue, the player shows nearby songs and highlights the current one. Tap a track to jump, use the previous or next button, or open **View all**. For a long queue, tap the page range to jump to a particular number. You can move and remove tracks. Clearing the queue requires confirmation. Wave rechecks the queue before edits.
+
+Tap **Shuffle queue** on the Sonos player to switch shuffle on or off without restarting playback. It affects the entire speaker queue, including any older songs. The list stays in its saved order. Previous and next follow the speaker’s playback order. Wave preserves the speaker’s repeat setting. **Check shuffle** retries if the speaker has yet to report its mode.
 
 When a Wave podcast is playing on Sonos, the episode controls use Wave’s podcast queue. Sonos plays one episode URL at a time. Advance manually to avoid taking the speaker back if the source changes.
 
@@ -63,6 +65,16 @@ Search uses this index on the phone. While it is incomplete, Wave may also send 
 
 **Album picks** randomly selects up to eight matching albums from a [snapshot of the 100 most-streamed Spotify releases worldwide](app/src/main/assets/charts/ALBUMS.md). Wave uses the artist and album tags and groups alternate editions. If your collection has fewer than eight matches, the shelf is shorter. Use shuffle beside that heading for a fresh selection. The complete library stays available under **Browse library**.
 
+### Album artwork
+
+Wave tries the cover supplied by the speaker first. If it is missing or fails to load, Wave checks the local index for the same file, album and other tracks with matching artist and album tags. The library, playlists, rankings and Sonos player all use this fallback. The index from Wave 2.3 upgrades on the phone.
+
+For online matches, tap the sliders at the top right and choose **Online album artwork → Turn on**. This is off by default. Only visible music items with missing images are eligible. Wave sends artist and album names to [MusicBrainz](https://musicbrainz.org/doc/MusicBrainz_API/Search) and requests matching covers by release group ID from the [Cover Art Archive](https://musicbrainz.org/doc/Cover_Art_Archive/API). Wave uses matching artist and title credits and leaves a graphic in place when it cannot find a match. A cover may differ from your particular pressing. Your files and tags are never edited.
+
+Searches run one at a time. Wave keeps up to 128 results and 24 MiB of online artwork in the app cache. Covers expire after 30 days and confirmed misses after one day. Turning the setting off stops further searches and hides online matches. Android’s **Clear cache** removes the cached images.
+
+To fix missing artwork at the source, check the [Sonos artwork requirements](https://support.sonos.com/en-gb/article/missing-music-library-album-art-in-the-sonos-app). For example, keep one album per folder with a single **folder.jpg** or embed a compatible image up to 1024 × 1024 in the tracks. [Refresh the Sonos index](https://support.sonos.com/en-gb/article/update-your-sonos-music-library) after changing the files.
+
 ### Quick play
 
 Tap **Indie**, **Rock**, **Pop**, **Classical** or **UK indie** for a shuffled selection of up to 24 songs. **Any genre** samples the full library. **Christmas** appears in December and **Summer** from June through August, using the phone’s date. Hold any of these controls to see the selection first. Use **+** on that screen to save all the tracks.
@@ -79,15 +91,18 @@ Wave samples the Sonos index and rotates artists. It uses genre tags, artist nam
 
 ### Most played and UK hits
 
+Each ranking shows the first five songs on Music. Tap **Play all** to start every available match in ranked order, up to 100 tracks. During indexing this uses the results found so far. A single tap on a preview track still plays that song.
+
+**View all** opens the complete selection on a separate page. Tap a song to play from that point, **+** to save the selection or **Shuffle** to randomise only these songs. Back returns to the same place in Music. To shuffle the whole queue during playback use **Shuffle queue** on Sonos.
+
 **Most played** is a personal ranking for the last 30 days, last 365 days or all time since tracking started. History is enabled by default. Wave monitors one room or group at a time, starting with the latest library queue launched through Wave. It counts a local Sonos file after 30 seconds of observed playback or halfway through a shorter track. Podcasts, TV, app mirroring and streaming services are excluded. Plays from before this update cannot be recovered. Loss of Wi-Fi, phone power saving or an extended pause can interrupt counting.
 
-Use **History** to turn counting off or erase plays. The **Stop counting** notification action ends observation for the current session while leaving playback alone. Artist, title, album, artwork reference, file location and listening times stay on the phone.
+Tap the period beside **Most played** and choose **History** to turn counting off or erase plays. The **Stop counting** notification action ends observation for the current session while leaving playback alone. The listening history stays on the phone. The optional cover search uses only the artist and album names.
 
-**UK hits** looks for playable copies in your own Sonos index. Choose a decade from the 1950s to the 2020s, all eras, or the current UK chart. Wave compares artists and titles locally, allowing for common credit and remaster variations. You may see fewer results where tags or versions differ. Results appear progressively. Cancel stops the current comparison and lets the shared library index keep working. **Chart info → Refresh matches** forces a full rebuild if a normal refresh misses recent edits.
+**UK hits** looks for playable copies in your own Sonos index. Choose a decade from the 1950s to the 2020s, all eras, or the current UK chart. Wave compares artists and titles locally, allowing for common credit and remaster variations. You may see fewer results where tags or versions differ. Results appear progressively. Cancel stops the current comparison and lets the shared library index keep working. Tap the period beside **UK hits** and choose **How it works → Refresh matches**. This forces a full rebuild if a normal refresh misses recent edits.
 
 * Decades use the first UK Top 10 appearance, which may differ from the original release date. Wave scores each hit by peak position and weeks in the Top 10. The offline catalogue covers 9,189 entries from November 1952 to 3 December 2026, with partial coverage for 2026. See the [method, sources and CC BY-SA 4.0 data attribution](app/src/main/assets/charts/SOURCES.md) and [rebuild script](tools/build_hits.py).
 * **UK now** fetches the public [Apple Music UK Top 100](https://rss.marketingtools.apple.com/api/v2/gb/music/most-played/100/songs.json) when requested. The one-year and five-year options filter this list by reported release date. Wave reuses the response for up to four hours. If the feed is unavailable it can show a dated copy less than seven days old. Wave sends no library data or history to Apple. No account is required.
-* Use **See all** to view up to 100 matches, start from a song or save the results to a playlist. The shuffle button beside **See all** plays a random ordering.
 
 ### Browse
 
@@ -128,7 +143,7 @@ The project also includes Android Studio Gradle files for AGP 8.7.3 and Gradle 8
 gradle :app:testDebugUnitTest
 ```
 
-The first command needs JDK 17 or 21, Python 3 and FFmpeg. It exercises loopback Sonos SOAP, discovery-response filtering, malformed XML, group changes, streaming HTTP, listener isolation, reconnects and MP3 decoding. The Android 15 Robolectric tests use simulated services, Wi-Fi and HTTP responses. They cover membership, named volume feedback, phone mute recovery, Wi-Fi recovery, stream retries, TV takeover, queue editing, EQ, timers, spectrum, podcast storage, nine-hop redirect handling, rejected direct playback, relay handoff, progress, thumbnail loading, favourites, playback navigation, live search, queue paging, in-player grouping, a synthetic 50,000-song index, interruption and resume, chart caching, album selection, library browsing, playlist storage and editing, listening history, archive and date filters, and local chart matching. The loopback suite includes seasonal mix selection and batch queuing with simulated speaker responses. A separate socket test exercises the actual file relay including byte ranges, reconnects, concurrent requests and access controls. Each class runs separately because some tests install a process-wide URL handler factory.
+The first command needs JDK 17 or 21, Python 3 and FFmpeg. It exercises loopback Sonos SOAP, discovery-response filtering, malformed XML, group changes, streaming HTTP, listener isolation, reconnects and MP3 decoding. The Android 15 Robolectric tests use simulated services, Wi-Fi and HTTP responses. They cover membership, named volume feedback, phone mute recovery, Wi-Fi recovery, stream retries, TV takeover, queue editing, EQ, timers, spectrum, podcast storage, nine-hop redirect handling, rejected direct playback, relay handoff, progress, thumbnail loading, local artwork recovery, optional online matching and caching, ranked playback, queue shuffle, favourites, playback navigation, live search, queue paging, in-player grouping, a synthetic 50,000-song index, interruption and resume, chart caching, album selection, library browsing, playlist storage and editing, listening history, archive and date filters, and local chart matching. The loopback suite includes seasonal mix selection and batch queuing with simulated speaker responses. A separate socket test exercises the actual file relay including byte ranges, reconnects, concurrent requests and access controls. Each class runs separately because some tests install a process-wide URL handler factory.
 
 The APK was built using build-local.sh and checked with apksigner and zipalign. The UI was rendered under Android 15 Robolectric with simulated rooms. The Android integration tests ran in a standalone Robolectric harness. The Gradle route is provided for development and was not used to build this release. Real Android capture, firmware compatibility, sound, latency and long-session reliability still require a phone and Sonos hardware.
 

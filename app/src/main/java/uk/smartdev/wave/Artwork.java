@@ -2,6 +2,8 @@ package uk.smartdev.wave;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -16,11 +18,16 @@ import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Thumbnails live in memory only. Enclosure URLs and credentials are never logged. */
+/** Speaker and podcast images live in memory. Optional album lookups have a separate cache. */
 final class Artwork {
+    static final String ONLINE="onlineAlbumArt";
     private static final Handler main=new Handler(Looper.getMainLooper());
     private static final int WORKERS=2, MAX_BYTES=6*1024*1024;
     private static final ExecutorService pool=Executors.newFixedThreadPool(WORKERS);
+    // A throttled online search must never hold up a speaker thumbnail or a local query.
+    private static final ExecutorService local=Executors.newSingleThreadExecutor();
+    private static final ExecutorService online=Executors.newSingleThreadExecutor();
+    private static final Map<ImageView,Album> albums=new WeakHashMap<>();
     // All subscribers and job scheduling live on the UI thread. Only the actual
     // network and sampled decode run on the worker threads.
     private static final Map<ImageView,Request> tickets=new WeakHashMap<>();
@@ -34,8 +41,47 @@ final class Artwork {
 
     static void load(ImageView view,String url) { load(view,url,null,0); }
 
+    private static final class Album {
+        final String url,artist,title,uri;
+        final int dp;
+        Album(String url,String artist,String title,String uri,int dp){
+            this.url=url;this.artist=artist;this.title=title;this.uri=uri;this.dp=dp;
+        }
+    }
+
+    static void music(ImageView view,MusicCatalog.Entry item,int dp) {
+        if("album".equals(item.kind))music(view,item.art,item.artist,item.title,"",dp);
+        else if("track".equals(item.kind) && MusicHistory.library(item.uri))
+            music(view,item.art,item.artist,item.album,item.uri,dp);
+        else load(view,item.art,null,dp);
+    }
+
+    static void queue(ImageView view,Sonos.Item item,int dp) {
+        if(MusicHistory.library(item.uri))music(view,item.art,"","",item.uri,dp);
+        else load(view,item.art,null,dp);
+    }
+
+    static void music(ImageView view,String url,String artist,String title,String uri,int dp){
+        Album album=new Album(url,artist,title,uri,dp);
+        albums.put(view,album);
+        bind(view,url,null,dp,album);
+    }
+
+    // Retry blanks when the index catches up. A setting change also drops online images.
+    static void refresh(MainActivity activity,boolean all) {
+        for(ImageView v:new ArrayList<>(albums.keySet())){
+            Album album=albums.get(v);
+            if(album!=null && v.getContext()==activity && (all || (v.getDrawable()==null && !tickets.containsKey(v))))
+                bind(v,album.url,null,album.dp,album);
+        }
+    }
+
     /** A failed or missing episode cover can use its show's artwork instead. */
     static void load(ImageView view,String url,String fallbackUrl,int sizeDp) {
+        albums.remove(view);
+        bind(view,url,fallbackUrl,sizeDp,null);
+    }
+    private static void bind(ImageView view,String url,String fallbackUrl,int sizeDp,Album album) {
         Request previous=tickets.remove(view);
         if (previous!=null) previous.cancel(view);
         String first=clean(url), other=clean(fallbackUrl);
@@ -44,8 +90,8 @@ final class Artwork {
         Bitmap cached=first.isEmpty()?null:cache.get(first);
         if (cached!=null) { view.setImageBitmap(cached); return; }
         view.setImageDrawable(null);
-        if (first.isEmpty()) return;
-        Request r=new Request(view,first,other,sizeDp);
+        if (first.isEmpty() && album==null) return;
+        Request r=new Request(view,first,other,sizeDp,album);
         tickets.put(view,r);
         view.addOnAttachStateChangeListener(r);
         if (view.isAttachedToWindow()) {
@@ -65,13 +111,17 @@ final class Artwork {
         final WeakReference<ImageView> target;
         final int pixels;
         final Rect bounds=new Rect();
-        String url, fallback;
+        final Album album;
+        final ArrayDeque<String> alternatives=new ArrayDeque<>();
+        String url,artist,title;
         Job job;
-        boolean watching;
-        Request(ImageView view,String url,String fallback,int dp) {
+        boolean watching,resolving,checkedIndex;
+        volatile boolean wanted;
+        Request(ImageView view,String url,String fallback,int dp,Album album) {
             target=new WeakReference<>(view);
             this.url=url;
-            this.fallback=fallback;
+            this.album=album;
+            if(!fallback.isEmpty())alternatives.add(fallback);
             pixels=Math.round(dp*view.getResources().getDisplayMetrics().density);
         }
         @Override public void onViewAttachedToWindow(View v) {
@@ -87,6 +137,7 @@ final class Artwork {
             if (tree.isAlive()) tree.removeOnPreDrawListener(this);
         }
         @Override public void onViewDetachedFromWindow(View v) {
+            wanted=false;
             unwatch(v);
             if (job!=null) { job.requests.remove(this); job=null; }
         }
@@ -101,13 +152,15 @@ final class Artwork {
         }
         @Override public boolean onPreDraw() {
             ImageView v=target.get();
-            if (v!=null && watching && visible(v)) {
+            wanted=v!=null && watching && visible(v);
+            if (wanted && !resolving) {
                 unwatch(v);
                 fetch(v);
             }
             return true;
         }
         void fetch(ImageView v) {
+            if(url.isEmpty()){finish(v,null);return;}
             Bitmap found=cache.get(url);
             if (found!=null) { finish(v,found); return; }
             Long retry=failures.get(url);
@@ -126,15 +179,72 @@ final class Artwork {
         void finish(ImageView v,Bitmap b) {
             job=null;
             if (v==null || tickets.get(v)!=this) return;
-            if (b==null && !fallback.isEmpty()) {
-                url=fallback;
-                fallback="";
-                if (visible(v)) fetch(v);
-                else if (v.isAttachedToWindow()) onViewAttachedToWindow(v);
-                return;
+            if(b==null){
+                if(!alternatives.isEmpty()){
+                    url=alternatives.remove();
+                    resume(v);return;
+                }
+                if(album!=null && v.getContext() instanceof MainActivity){
+                    MainActivity a=(MainActivity)v.getContext();
+                    if(!checkedIndex){lookup(a.musicIndex());return;}
+                    if(!artist.isEmpty() && !title.isEmpty() && a.house.prefs.getBoolean(ONLINE,false)){
+                        if(visible(v))search(v,a.house.prefs);
+                        else resume(v);
+                        return;
+                    }
+                }
             }
             cancel(v);
             if (b!=null) v.setImageBitmap(b);
+        }
+        void resume(ImageView v){
+            if(visible(v))fetch(v);
+            else if(v.isAttachedToWindow())onViewAttachedToWindow(v);
+        }
+        // Resolve a queue URI inside the local database. Never send it to a search provider.
+        void lookup(LibraryIndex index){
+            resolving=true;
+            local.execute(()->{
+                MusicCatalog.Entry song=index==null?null:index.trackFor(album.uri);
+                List<String> options=index==null?Collections.emptyList():
+                        index.artFor(album.artist,album.title,song);
+                main.post(()->{
+                    ImageView view=target.get();
+                    if(view==null || tickets.get(view)!=this)return;
+                    checkedIndex=true;resolving=false;
+                    artist=song==null?album.artist:Sonos.first(song.artist,album.artist);
+                    title=song==null?album.title:Sonos.first(song.album,album.title);
+                    for(String option:options){
+                        String candidate=clean(option);
+                        if(!candidate.isEmpty() && !candidate.equals(url))alternatives.add(candidate);
+                    }
+                    url="";
+                    unwatch(view);
+                    finish(view,null);
+                });
+            });
+        }
+        void search(ImageView v,SharedPreferences prefs){
+            String key="album\n"+artist+"\n"+title;
+            Bitmap hit=cache.get(key);
+            if(hit!=null){finish(v,hit);return;}
+            Context app=v.getContext().getApplicationContext();
+            resolving=true;wanted=true;
+            onViewAttachedToWindow(v); // Keep tracking visibility while queued for the online service.
+            online.execute(()->{
+                Bitmap result=CoverLookup.find(app,artist,title,()->wanted && prefs.getBoolean(ONLINE,false));
+                main.post(()->{
+                    ImageView view=target.get();
+                    if(view==null || tickets.get(view)!=this)return;
+                    resolving=false;
+                    if(!wanted || !visible(view))return; // Pre-draw will resume if this row reappears.
+                    cancel(view);
+                    if(result!=null && prefs.getBoolean(ONLINE,false)){
+                        cache.put(key,result);
+                        view.setImageBitmap(result);
+                    }
+                });
+            });
         }
     }
 
@@ -212,7 +322,7 @@ final class Artwork {
             HttpURLConnection h=(HttpURLConnection)url.openConnection(Proxy.NO_PROXY);
             h.setConnectTimeout(4500); h.setReadTimeout(6500);
             h.setInstanceFollowRedirects(false); h.setUseCaches(false);
-            h.setRequestProperty("User-Agent","Wave/2.3 (Android podcast and Sonos player)");
+            h.setRequestProperty("User-Agent","Wave/2.4 (Android podcast and Sonos player)");
             h.setRequestProperty("Accept","image/*");
             try {
                 int response=h.getResponseCode();

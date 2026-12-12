@@ -379,11 +379,11 @@ final class PlaylistScreen {
         box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         box.setBackground(a.box(0xff28203f,0,Math.max(6,sizeDp/7)));box.setClipToOutline(true);
         box.addView(item==null?new Icon(a,"plus",PURPLE,24):new MusicScreen.Sleeve(a,item),MATCH_PARENT,MATCH_PARENT);
-        if (item!=null && !item.art.isEmpty()) {
+        if (item!=null) {
             ImageView image=new ImageView(a);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);
             box.addView(image,MATCH_PARENT,MATCH_PARENT);
-            Artwork.load(image,item.art,null,sizeDp);
+            Artwork.music(image,item,sizeDp);
         }
         return box;
     }

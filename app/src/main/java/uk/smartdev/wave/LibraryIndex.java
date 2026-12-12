@@ -269,15 +269,24 @@ final class LibraryIndex {
         p.done+=page.items.size();
     }
     private static final class Store extends SQLiteOpenHelper {
-        Store(Context c){super(c,"wave-library-index.db",null,1);setWriteAheadLoggingEnabled(true);}
+        Store(Context c){super(c,"wave-library-index.db",null,2);setWriteAheadLoggingEnabled(true);}
         @Override public void onCreate(SQLiteDatabase db) {
             db.execSQL("CREATE TABLE parts(k INTEGER PRIMARY KEY,total INTEGER,done INTEGER,revision TEXT,head INTEGER,stamp INTEGER,room TEXT,epoch INTEGER)");
             db.execSQL("CREATE TABLE names(n INTEGER PRIMARY KEY,epoch INTEGER,t TEXT,terms TEXT,chart TEXT,title TEXT,credit TEXT)");
             db.execSQL("CREATE TABLE items(n INTEGER PRIMARY KEY,epoch INTEGER,identifier TEXT,title TEXT,artist TEXT,album TEXT,art TEXT,uri TEXT,kind TEXT,duration INTEGER,track INTEGER,meta TEXT,genre TEXT,year INTEGER,source TEXT)");
+            artworkIndexes(db);
+        }
+        private static void artworkIndexes(SQLiteDatabase db) {
+            db.execSQL("CREATE INDEX track_link ON items(uri) WHERE kind='track'");
+            db.execSQL("CREATE INDEX album_covers ON items(artist COLLATE NOCASE,title COLLATE NOCASE) "+
+                    "WHERE kind='album' AND art<>''");
+            db.execSQL("CREATE INDEX track_covers ON items(artist COLLATE NOCASE,album COLLATE NOCASE) "+
+                    "WHERE kind='track' AND art<>''");
         }
         @Override public void onUpgrade(SQLiteDatabase db,int from,int to) {
-            db.execSQL("DROP TABLE IF EXISTS parts");db.execSQL("DROP TABLE IF EXISTS names");
-            db.execSQL("DROP TABLE IF EXISTS items");onCreate(db);
+            // Build the new indexes in place. Preserve the 2.3 catalogue and
+            // the last committed page of any unfinished speaker scan.
+            if(from<2)artworkIndexes(db);
         }
     }
 
@@ -329,6 +338,68 @@ final class LibraryIndex {
             for(Result r:results) {ids.add(r.n);if(ids.size()==limit)break;}
             return entries(db,s,ids);
         } catch(SQLiteException|IllegalStateException unavailable){return Collections.emptyList();}
+    }
+
+    private static String artwork(String ip,String source,String url) {
+        String from="http://"+source+":1400/";
+        return url.startsWith(from)?"http://"+ip+":1400/"+url.substring(from.length()):url;
+    }
+    private boolean sameLibrary(State initial) {
+        State current=state;
+        return !cancelled() && initial.ip.equals(current.ip) &&
+                initial.epoch[TRACK]==current.epoch[TRACK] && initial.epoch[ALBUM]==current.epoch[ALBUM];
+    }
+    private static boolean usableUri(String uri){
+        return uri!=null && !uri.isEmpty() && uri.length()<=8192;
+    }
+    /** Worker only. Use the actual URI to recover metadata for a queue row
+     * that may not carry the library's full artist / album information. */
+    Entry trackFor(String trackUri){
+        State s=state;
+        SQLiteDatabase db=database;
+        if(db==null || cancelled() || s.scanned==0 || !usableUri(trackUri))return null;
+        try(Cursor c=db.rawQuery("SELECT n FROM items WHERE kind='track' AND uri=? AND "+
+                range(s,TRACK)+" LIMIT 1",new String[]{trackUri})){
+            if(!c.moveToFirst())return null;
+            List<Entry> found=entries(db,s,Collections.singletonList(c.getInt(0)));
+            return found.isEmpty() || !sameLibrary(s)?null:found.get(0);
+        }catch(SQLiteException|IllegalStateException unavailable){return null;}
+    }
+    List<String> artFor(String artist,String album){return artFor(artist,album,null);}
+    /** Only look up covers on a worker. Match both tags exactly, keeping
+     * edition labels and punctuation. Never infer the album from title alone
+     * or borrow art from a compilation with an ambiguous artist credit. */
+    List<String> artFor(String artist,String album,Entry track){
+        State s=state;
+        SQLiteDatabase db=database;
+        if(db==null || cancelled() || s.scanned+s.albums==0)return Collections.emptyList();
+        if(track!=null){
+            if(!track.artist.trim().isEmpty())artist=track.artist;
+            if(!track.album.trim().isEmpty())album=track.album;
+        }
+        artist=artist==null?"":artist.trim();
+        album=album==null?"":album.trim();
+        String credit=fold(artist);
+        boolean match=!credit.isEmpty() && !credit.equals("various") && !credit.equals("various artists") &&
+                !credit.equals("va") && !credit.equals("v a") && !credit.equals("unknown artist") &&
+                !credit.equals("unknown") && !album.isEmpty() && !"unknown album".equalsIgnoreCase(album) &&
+                !"unknown".equalsIgnoreCase(album) && !"untitled".equalsIgnoreCase(album);
+        LinkedHashSet<String> found=new LinkedHashSet<>();
+        try {
+            if(match && s.albums>0)coverRows(db,s,ALBUM,artist,album,found);
+            if(found.size()<3 && track!=null && !track.art.isEmpty())found.add(track.art);
+            if(match && s.scanned>0 && found.size()<3)coverRows(db,s,TRACK,artist,album,found);
+            return sameLibrary(s)?new ArrayList<>(found):Collections.emptyList();
+        } catch(SQLiteException|IllegalStateException unavailable){return Collections.emptyList();}
+    }
+    private static void coverRows(SQLiteDatabase db,State s,int k,String artist,String album,
+                                  Set<String> out){
+        String kind=k==ALBUM?"album":"track",field=k==ALBUM?"title":"album";
+        String sql="SELECT DISTINCT art,source FROM items WHERE kind='"+kind+"' AND art<>'' "+
+                "AND artist=? COLLATE NOCASE AND "+field+"=? COLLATE NOCASE AND "+range(s,k)+" LIMIT 4";
+        try(Cursor c=db.rawQuery(sql,new String[]{artist,album})){
+            while(out.size()<3 && c.moveToNext())out.add(artwork(s.ip,c.getString(1),c.getString(0)));
+        }
     }
 
     List<Entry> albums(){return albums(null);}
@@ -408,8 +479,7 @@ final class LibraryIndex {
                 while(c.moveToNext()){
                     int n=c.getInt(0),kind=n/STRIDE;
                     if(c.getLong(1)!=s.epoch[kind])continue;
-                    String art=c.getString(6),from="http://"+c.getString(14)+":1400/";
-                    if(art.startsWith(from))art="http://"+s.ip+":1400/"+art.substring(from.length());
+                    String art=artwork(s.ip,c.getString(14),c.getString(6));
                     items.put(n,new Entry(c.getString(2),c.getString(3),c.getString(4),
                             c.getString(5),art,c.getString(7),c.getString(8),kind!=TRACK,
                             c.getInt(9),c.getInt(10),c.getString(11),c.getString(12),c.getInt(13)));

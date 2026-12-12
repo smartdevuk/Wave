@@ -9,12 +9,12 @@ import java.util.*;
 import java.util.concurrent.*;
 import uk.smartdev.wave.MusicCatalog.Entry;
 import uk.smartdev.wave.Sonos.Room;
-import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 import static uk.smartdev.wave.Instruments.*;
 
 /** Two separate rankings. The public list is only matched on listener request. */
 final class MusicRanks {
+    private static final int PREVIEW=5, LIMIT=100;
     private static final int[] DAYS={30,365,0};
     private static final String[] WINDOWS={"30 days","12 months","All time"};
     private static final String[] CHOICES={"Last 30 days","Last 12 months","All time"};
@@ -38,7 +38,7 @@ final class MusicRanks {
     private TextView status;
     private LinearLayout area;
     boolean full;
-    private int visibleCount;
+    private int homeScroll;
     private String title="",description="";
     private List<Entry> selection=Collections.emptyList();
     private Map<String,Integer> counts=Collections.emptyMap();
@@ -114,7 +114,11 @@ final class MusicRanks {
                         "Find UK hits in your Sonos library.";
                 boolean retry=matches==null || !screen.index.state().tracksComplete;
                 empty(text,retry?"Find matches":"Change period",retry?()->load(false):this::choose);
-                if(matches!=null || !notice.isEmpty())footer(Collections.emptyList(),Collections.emptyMap());
+                if(matches!=null || !notice.isEmpty()) {
+                    LinearLayout info=a.row();
+                    link(info,"Chart info",this::about);
+                    area.addView(info);
+                }
                 return;
             }
             if(loading || !screen.index.state().tracksComplete){
@@ -127,7 +131,7 @@ final class MusicRanks {
             rows(matches,Collections.emptyMap());
         }else{
             historyRev=history.version();
-            List<MusicHistory.Hit> hits=history.top(DAYS[window],100);
+            List<MusicHistory.Hit> hits=history.top(DAYS[window],LIMIT);
             if(hits.isEmpty()){
                 empty(history.enabled()?"Your top tracks will appear as you listen to library music in Wave.":"Listening history is off on this phone.","History",this::settings);
                 return;
@@ -240,13 +244,13 @@ final class MusicRanks {
         LibraryIndex.State state=screen.index.state();
         compared=state.version;computing=true;
         active=io.submit(()->{
-            List<Entry> found=screen.index.hits(list.songs,100);
+            List<Entry> found=screen.index.hits(list.songs,LIMIT);
             hub.ui.post(()->{
                 if(ticket!=revision || closed)return;
                 computing=false;active=null;
                 boolean more=state.busy && !state.tracksComplete;
                 boolean redraw=loading!=more || matches==null || found.size()!=matches.size();
-                if(!redraw)for(int i=0;i<Math.min(3,found.size());i++)
+                if(!redraw)for(int i=0;i<Math.min(PREVIEW,found.size());i++)
                     if(!found.get(i).uri.equals(matches.get(i).uri)){redraw=true;break;}
                 loading=more;
                 notice=progress(state);
@@ -258,23 +262,33 @@ final class MusicRanks {
         });
     }
     private void rows(List<Entry> tracks,Map<String,Integer> plays){
+        LinearLayout bar=a.row(),play=a.row();
+        a.pad(play,8,0,0);
+        a.add(play,new Icon(a,"play",PURPLE,16),18,22);a.gap(play,4);
+        play.addView(a.label("Play all",14,PURPLE));
+        play.setBackground(a.touch(0,0,11));
+        // A running index may have replaced matches below the five visible rows.
+        a.button(play,"Play all",v->hub.playTracks(ranked(tracks),0,false));
+        a.add(bar,play,WRAP_CONTENT,44);
+        a.flex(bar,new Space(a),1);
+        LinearLayout more=a.row();
+        String label="View all ("+tracks.size()+")";
+        more.addView(a.label(label,14,PURPLE));a.gap(more,5);
+        a.add(more,screen.glyph("right",PURPLE,14),19,22);
+        more.setBackground(a.touch(0,0,11));
+        a.button(more,label,v->show(chart?"UK hits · "+HitCharts.PERIODS[period]:"Most played",
+                chart?note:CHOICES[window],ranked(tracks),plays));
+        a.add(bar,more,WRAP_CONTENT,44);
+        area.addView(bar);
         LinearLayout card=panel();
-        for(int i=0;i<Math.min(3,tracks.size());i++){
+        for(int i=0;i<Math.min(PREVIEW,tracks.size());i++){
             if(i>0)a.divider(card);
             card.addView(row(tracks,i,plays,false));
         }
-        area.addView(card);footer(tracks,plays);
+        area.addView(card);
     }
-    private void footer(List<Entry> entries,Map<String,Integer> plays){
-        LinearLayout bar=a.row();
-        link(bar,chart?"Chart info":history.enabled()?"History":"History off",chart?this::about:this::settings);
-        a.flex(bar,new Space(a),1);
-        if(!entries.isEmpty()){
-            hub.screen.button(bar,"shuffle","Shuffle ranked tracks",()->hub.playTracks(chart && matches!=null?matches:entries,0,true));
-            link(bar,"See all ("+entries.size()+")",()->show(chart?"UK hits · "+HitCharts.PERIODS[period]:"Most played",
-                    chart?note:CHOICES[window],chart && matches!=null?matches:entries,plays));
-        }
-        area.addView(bar);
+    private List<Entry> ranked(List<Entry> entries){
+        return chart && matches!=null?matches:entries;
     }
     private View row(List<Entry> tracks,int index,Map<String,Integer> plays,boolean playFrom){
         Entry item=tracks.get(index);
@@ -298,8 +312,13 @@ final class MusicRanks {
     }
     void preview(String name,List<Entry> tracks){show(name+" mix",tracks.size()+" tracks · Shuffled selection",tracks,Collections.emptyMap());}
     private void show(String name,String note,List<Entry> tracks,Map<String,Integer> plays){
-        full=true;title=name;description=note;counts=plays;selection=tracks;visibleCount=24;
+        homeScroll=screen.scrollY();
+        full=true;title=name;description=note;counts=plays;selection=tracks;
         drawFull();a.scrollTop();
+    }
+    void back(){
+        full=false;selection=Collections.emptyList();counts=Collections.emptyMap();
+        screen.redraw();screen.scrollBack(homeScroll);
     }
     void drawFull(){
         root.removeAllViews();
@@ -314,13 +333,10 @@ final class MusicRanks {
         a.gap(actions,10);a.flex(actions,screen.action("Shuffle",false,()->hub.playTracks(selection,0,true)),WRAP_CONTENT);
         root.addView(actions);a.gap(root,13);
         LinearLayout card=panel();
-        for(int i=0;i<Math.min(visibleCount,selection.size());i++){
+        for(int i=0;i<selection.size();i++){
             if(i>0)a.divider(card);
             card.addView(row(selection,i,counts,true));
         }
         root.addView(card);
-        if(visibleCount<selection.size()){
-            a.gap(root,12);a.add(root,screen.action("Show more",false,()->{visibleCount+=24;drawFull();}),MATCH_PARENT,WRAP_CONTENT);
-        }
     }
 }

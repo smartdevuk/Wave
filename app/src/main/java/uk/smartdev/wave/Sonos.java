@@ -395,9 +395,42 @@ public final class Sonos {
         return n;
     }
 
+    // Sonos combines shuffle and repeat in one play mode. In particular
+    // SHUFFLE means repeat-all, while SHUFFLE_NOREPEAT plays through once.
+    enum QueueMode {
+        NORMAL, REPEAT_ALL, REPEAT_ONE, SHUFFLE_NOREPEAT, SHUFFLE, SHUFFLE_REPEAT_ONE;
+        boolean shuffled(){return this==SHUFFLE_NOREPEAT || this==SHUFFLE || this==SHUFFLE_REPEAT_ONE;}
+        QueueMode withShuffle(boolean enabled){
+            switch(this){
+                case REPEAT_ALL:case SHUFFLE:return enabled?SHUFFLE:REPEAT_ALL;
+                case REPEAT_ONE:case SHUFFLE_REPEAT_ONE:return enabled?SHUFFLE_REPEAT_ONE:REPEAT_ONE;
+                default:return enabled?SHUFFLE_NOREPEAT:NORMAL;
+            }
+        }
+    }
+    static QueueMode queueMode(String ip) throws IOException {
+        String mode=field(soap(ip,TRANSPORT,"GetTransportSettings","InstanceID","0"),"PlayMode");
+        try{return QueueMode.valueOf(mode.trim().toUpperCase(Locale.ROOT));}
+        catch(IllegalArgumentException unknown){throw new IOException("Unrecognised Sonos play mode.");}
+    }
+    /** Never reload, seek, reorder or clear a queue to change the shuffle flag.
+     * Read repeat again in case another controller has changed it since polling. */
+    static QueueMode shuffleQueue(Room room,boolean enabled) throws IOException {
+        if(room==null || !validId(room.id).equals(room.coordinator))throw new IOException("Group changed.");
+        QueueMode before=queueMode(room.ip);
+        QueueMode desired=before.withShuffle(enabled);
+        if(!("x-rincon-queue:"+room.id+"#0").equalsIgnoreCase(currentUri(room.ip)))
+            throw new IOException("The speaker has changed source.");
+        if(desired==before)return before;
+        soap(room.ip,TRANSPORT,"SetPlayMode","InstanceID","0","NewPlayMode",desired.name());
+        // Some controllers respond successfully even when the mode was not applied.
+        return queueMode(room.ip);
+    }
+
     public static final class Now {
         public String title="", artist="", album="", art="", uri="", trackUri="", state="";
         public int position=-1, duration=-1, track=0, tracks=0;
+        QueueMode queueMode;
         public Now() {}
     }
 
