@@ -40,28 +40,30 @@ public final class PlexMusicService extends Service {
         Session(PlexConfig config,String phone,File dir)throws IOException{
             this.config=config;this.phone=phone;
             PlexCatalog catalog=new PlexCatalog(config);
-            buffer=new PlexBuffer(dir,(id,file)->{
-                try{catalog.download(id,file);}
+            buffer=new PlexBuffer(dir,(id,sink)->{
+                try{catalog.stream(id,sink);}
                 catch(PlexHttp.ReplyError invalid){throw new PlexBuffer.Permanent(invalid.getMessage());}
                 catch(IOException offline){
                     if(config.needsSignIn())throw new PlexBuffer.Permanent(config.detail());
                     throw offline;
                 }
             });
-            try{relay=new PlexRelay(phone,this::serve);}
+            try{relay=PlexRelay.streaming(phone,this::serve);}
             catch(IOException|RuntimeException bad){buffer.close();throw bad;}
         }
 
         // Resolve only registered queue items. No upstream URL comes from the speaker.
-        private File serve(String id)throws IOException{
-            File f=buffer.get(id);
+        private PlexRelay.Reader serve(String id)throws IOException{
+            Entry song=songs.get(id);
+            if(song==null)throw new IOException("Music unavailable.");
+            PlexRelay.Reader reader=buffer.open(id,song.duration);
             current=id;
             warm();
-            return f;
+            return reader;
         }
         void warm(){
             String first=following.get(current);
-            if(first!=null)buffer.prefetch(Arrays.asList(first,following.get(first)));
+            buffer.prefetch(first==null?Collections.emptyList():Arrays.asList(first,following.get(first)));
         }
         Entry original(String url){return songs.get(relay.identify(url));}
 
@@ -70,10 +72,10 @@ public final class PlexMusicService extends Service {
             String key="wave-plex:"+config.key+"/";
             for(Entry e:tracks)if(!PlexCatalog.remoteUri(e.uri) || !e.uri.startsWith(key))
                 throw new IOException("This track belongs to a different music library.");
-            // Start a song only after the first file is ready. Keep the old
-            // speaker source and queue untouched during a connection failure.
+            // Prime the opening audio before changing the speaker source.
+            // Unknown-length songs need the whole file for Sonos byte ranges.
             String first=tracks.get(0).uri;
-            if(!append)buffer.get(first,60000);
+            if(!append)buffer.prepare(first,tracks.get(0).duration);
             List<Entry> result=new ArrayList<>(tracks.size());
             String last=append?tail:"";
             for(Entry e:tracks){
@@ -107,6 +109,11 @@ public final class PlexMusicService extends Service {
         PlexMusicService service=active;
         Session s=service==null?null:service.session;
         return s==null?null:s.buffer.cached(s.relay.identify(relayUrl));
+    }
+    static File awaitCached(String relayUrl,long timeoutMillis)throws IOException{
+        PlexMusicService service=active;
+        Session s=service==null?null:service.session;
+        return s==null?null:s.buffer.awaitCached(s.relay.identify(relayUrl),timeoutMillis);
     }
 
     // Called from the music worker, never the UI or the Sonos command queue.

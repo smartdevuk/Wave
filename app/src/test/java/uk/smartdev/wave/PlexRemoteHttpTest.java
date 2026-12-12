@@ -14,6 +14,10 @@ import static org.junit.Assert.*;
 public class PlexRemoteHttpTest {
     private static final String BASE="https://8.8.8.8:32400",TOKEN="test-owner-secret";
     private static final String PART="/library/parts/29/1769207705/file.flac";
+    private static final PlexAudioSink UNTOUCHED=new PlexAudioSink(){
+        public void begin(String path,long length){fail("Untrusted audio reached the buffer");}
+        public void write(byte[] block,int count){fail("Untrusted audio reached the buffer");}
+    };
     @Rule public TemporaryFolder dir=new TemporaryFolder();
 
     @Test public void onlyApprovedAudioAndSecurePublicServers()throws Exception{
@@ -40,9 +44,12 @@ public class PlexRemoteHttpTest {
                 "/library/parts/44/../file.mp3","/library/parts/33/44/file.mkv","/library/parts/22/file",
                 "/library/parts/22/%2e/file.wav","/library/metadata/7","/library/parts/23/file.aac\n"}){
             assertThrows(IOException.class,()->client.download(path,dest));
+            assertThrows(IOException.class,()->client.stream(path,UNTOUCHED));
         }
         assertThrows(IOException.class,()->new PlexHttp("192.168.1.20",TOKEN,"mobile").download(PART,dest));
         assertThrows(IOException.class,()->new PlexHttp(BASE,"","mobile",true).download(PART,dest));
+        assertThrows(IOException.class,()->new PlexHttp("192.168.1.20",TOKEN,"mobile").stream(PART,UNTOUCHED));
+        assertThrows(IOException.class,()->new PlexHttp(BASE,"","mobile",true).stream(PART,UNTOUCHED));
         assertFalse(dest.exists());
     }
 
@@ -51,6 +58,8 @@ public class PlexRemoteHttpTest {
     private long length=-1;
     private byte[] body;
     private boolean interrupt;
+    private InputStream transfer;
+    private String contentRange;
     private final List<HttpURLConnection> calls=new ArrayList<>();
     private void install(){
         URL.setURLStreamHandlerFactory(protocol->!protocol.equals("https")?null:new URLStreamHandler(){
@@ -67,11 +76,14 @@ public class PlexRemoteHttpTest {
                     public int getResponseCode(){return code;}
                     public String getContentType(){return mime;}
                     public long getContentLengthLong(){return length;}
-                    public String getHeaderField(String header){return "Location".equals(header)?"https://untrusted.invalid/":null;}
+                    public String getHeaderField(String header){
+                        if("Content-Range".equals(header))return contentRange;
+                        return "Location".equals(header)?"https://untrusted.invalid/":null;
+                    }
                     public InputStream getInputStream()throws IOException{
                         if(body==null)throw new IOException("simulated failure "+TOKEN);
                         if(interrupt)Thread.currentThread().interrupt();
-                        return new ByteArrayInputStream(body);
+                        return transfer==null?new ByteArrayInputStream(body):transfer;
                     }
                 };
                 calls.add(c);
@@ -123,5 +135,63 @@ public class PlexRemoteHttpTest {
         client.download(PART,target);
         assertArrayEquals(body,Files.readAllBytes(target.toPath()));
         assertArrayEquals(new String[]{target.getName()},dir.getRoot().list());
+        verifyStreaming(client,track);
+    }
+
+    // Shares one JVM-wide HTTPS handler with the atomic file download checks.
+    private void verifyStreaming(PlexHttp client,byte[] track)throws Exception{
+        body=track;
+        for(long reported:new long[]{track.length,-1}){
+            length=reported;
+            ByteArrayOutputStream received=new ByteArrayOutputStream();
+            boolean[] begun={false},closed={false};
+            transfer=new ByteArrayInputStream(track){
+                public synchronized int read(byte[] block,int start,int count){
+                    assertTrue("Read before headers",begun[0]);
+                    assertEquals("Delivery deferred until EOF",pos,received.size());
+                    return super.read(block,start,Math.min(count,2048));
+                }
+                public void close(){closed[0]=true;}
+            };
+            client.stream(PART,new PlexAudioSink(){
+                public void begin(String part,long size){
+                    assertFalse(begun[0]);assertEquals(PART,part);assertEquals(reported,size);
+                    begun[0]=true;
+                }
+                public void write(byte[] block,int count){
+                    assertFalse(closed[0]);received.write(block,0,count);
+                }
+            });
+            assertTrue(closed[0]);assertArrayEquals(track,received.toByteArray());
+        }
+        transfer=null;
+        length=track.length;
+        mime="text/html";
+        assertThrows(PlexHttp.ReplyError.class,()->client.stream(PART,UNTOUCHED));
+        mime="audio/flac";contentRange="bytes 0-1/2";
+        assertThrows(PlexHttp.ReplyError.class,()->client.stream(PART,UNTOUCHED));
+        contentRange=null;
+        for(int status:new int[]{206,302,401,403,503}){
+            code=status;assertThrows(IOException.class,()->client.stream(PART,UNTOUCHED));
+        }
+        code=200;length=Long.MAX_VALUE;
+        assertThrows(PlexHttp.ReplyError.class,()->client.stream(PART,UNTOUCHED));
+        PlexAudioSink discard=new PlexAudioSink(){
+            public void begin(String part,long total){}
+            public void write(byte[] block,int count){}
+        };
+        length=track.length+1;
+        assertThrows(PlexHttp.Unavailable.class,()->client.stream(PART,discard));
+        length=track.length-1;
+        assertThrows(PlexHttp.Unavailable.class,()->client.stream(PART,discard));
+        length=track.length;
+        IOException local=new IOException("disk");
+        for(boolean rejectHeaders:new boolean[]{true,false}){
+            IOException error=assertThrows(IOException.class,()->client.stream(PART,new PlexAudioSink(){
+                public void begin(String part,long size)throws IOException{if(rejectHeaders)throw local;}
+                public void write(byte[] block,int count)throws IOException{throw local;}
+            }));
+            assertSame(local,error);
+        }
     }
 }

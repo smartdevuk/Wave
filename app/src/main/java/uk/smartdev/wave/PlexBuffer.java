@@ -1,37 +1,33 @@
 package uk.smartdev.wave;
 
-import java.io.Closeable;
-import java.io.File;
-import java.io.IOException;
-import java.io.InterruptedIOException;
+import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** One remote listening session. Only completed files can be opened by the speaker. */
+/** One listening session. Only the relay can see a growing file. */
 final class PlexBuffer implements Closeable {
     interface Source {
-        void download(String stableId,File destination)throws IOException;
+        void stream(String stableId,PlexAudioSink sink)throws IOException;
     }
     static final class Permanent extends IOException {
         Permanent(String message){super(message);}
     }
 
-    private static final long LIMIT=350L*1024*1024, MAX_FILE=200L*1024*1024;
-    // A listener may give up sooner. Let prefetch span the server discovery cooldown.
     private static final long WAIT_MS=60000, WINDOW=110000;
+    private final long budget,fileLimit;
     private final File folder;
     private final Source source;
     private final Map<String,Fetch> pending=new HashMap<>();
     private final LinkedHashMap<String,Fetch> ready=new LinkedHashMap<>(8,.75f,true);
     private final Set<String> next=new LinkedHashSet<>();
-    private String current="";
+    private String current="",windowOwner="";
     private boolean closed;
 
-    // Leave a worker free for seeks and skips, even during a slow background transfer.
-    private final ScheduledThreadPoolExecutor foreground=worker("Wave song");
-    private final ScheduledThreadPoolExecutor background=worker("Wave next song");
-    private static ScheduledThreadPoolExecutor worker(String name){
-        ScheduledThreadPoolExecutor executor=new ScheduledThreadPoolExecutor(1,r->{
+    // A skip can start while the preceding track is still downloading.
+    private final ScheduledThreadPoolExecutor foreground=worker("Wave song",2);
+    private final ScheduledThreadPoolExecutor background=worker("Wave next song",1);
+    private static ScheduledThreadPoolExecutor worker(String name,int count){
+        ScheduledThreadPoolExecutor executor=new ScheduledThreadPoolExecutor(count,r->{
             Thread t=new Thread(r,name);t.setDaemon(true);return t;
         });
         executor.setRemoveOnCancelPolicy(true);
@@ -40,9 +36,10 @@ final class PlexBuffer implements Closeable {
     private static final class Fetch {
         final String id;
         final File file;
-        long length,deadline;
+        String part;
+        long length=-1,available,furthest,deadline;
         int failures;
-        boolean requested,running,done;
+        boolean requested,running,done,published;
         IOException error;
         ScheduledFuture<?> task;
         Fetch(String id,File folder){
@@ -52,11 +49,14 @@ final class PlexBuffer implements Closeable {
     }
 
     PlexBuffer(File folder,Source source)throws IOException{
-        this.folder=folder;this.source=source;
+        this(folder,source,350L*1024*1024,200L*1024*1024);
+    }
+    PlexBuffer(File folder,Source source,long budget,long fileLimit)throws IOException{
+        this.folder=folder;this.source=source;this.budget=budget;this.fileLimit=fileLimit;
         if(!folder.isDirectory() && !folder.mkdirs())throw new IOException("Can’t create the music buffer.");
     }
 
-    /** Never fetch or wait for a track just to display a waveform. */
+    /** Waveform analysis must never start a download or read incomplete audio. */
     synchronized File cached(String id){
         Fetch hit=ready.get(id);
         if(hit==null)return null;
@@ -64,32 +64,84 @@ final class PlexBuffer implements Closeable {
         ready.remove(id);hit.file.delete();
         return null;
     }
+    synchronized File awaitCached(String id,long timeoutMs)throws IOException{
+        Fetch f=pending.get(id);
+        if(f!=null){
+            long until=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(timeoutMs);
+            while(!closed && !f.done && pending.get(id)==f)pause(until);
+        }
+        return cached(id);
+    }
 
-    File get(String id)throws IOException{return get(id,WAIT_MS);}
-    synchronized File get(String id,long timeoutMs)throws IOException{
+    private void pause(long deadline)throws InterruptedIOException{
+        long remaining=deadline-System.nanoTime();
+        if(remaining<=0)throw new InterruptedIOException("Still waiting for Plex.");
+        try{TimeUnit.NANOSECONDS.timedWait(this,remaining);}
+        catch(InterruptedException stop){
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException("Music request cancelled.");
+        }
+    }
+
+    // Estimate three seconds at the average bitrate. Keep both the initial
+    // audio lead and the wait for high-resolution songs within reasonable bounds.
+    private static boolean primed(Fetch f,int seconds){
+        if(f.length<=0)return false;
+        long target=seconds>0?(3*f.length+seconds-1)/seconds:192*1024;
+        target=Math.max(64*1024,Math.min(512*1024,target));
+        return f.length>target && f.available>=target;
+    }
+    void prepare(String id,int seconds)throws IOException{prepare(id,seconds,WAIT_MS);}
+    synchronized void prepare(String id,int seconds,long timeoutMs)throws IOException{
+        playable(id,seconds,timeoutMs);
+    }
+    synchronized PlexRelay.Reader open(String id,int seconds)throws IOException{
+        return new Cursor(playable(id,seconds,WAIT_MS));
+    }
+    private Fetch playable(String id,int seconds,long timeoutMs)throws IOException{
         if(closed || id==null || id.isEmpty())throw new IOException("Music unavailable.");
-        File hit=cached(id);
-        if(hit!=null){current=id;return hit;}
+        if(cached(id)!=null){current=id;return ready.get(id);}
         if(timeoutMs<=0)throw new InterruptedIOException("Still waiting for Plex.");
         long end=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(Math.min(WAIT_MS,timeoutMs));
         Fetch f=request(id,true);
-        while(!f.done && !closed){
-            long remaining=end-System.nanoTime();
-            if(remaining<=0)throw new InterruptedIOException("Still waiting for Plex.");
-            try{TimeUnit.NANOSECONDS.timedWait(this,remaining);}
-            catch(InterruptedException stop){
-                Thread.currentThread().interrupt();
-                throw new InterruptedIOException("Music request cancelled.");
-            }
-        }
+        while(!closed && !f.done && !primed(f,seconds))pause(end);
         if(f.error!=null)throw f.error;
-        if(closed || f.file.length()!=f.length)throw new IOException("Music unavailable.");
-        return f.file;
+        if(closed || !f.file.isFile() || f.file.length()<f.available)throw new IOException("Music unavailable.");
+        current=id;f.published=true;
+        return f;
+    }
+
+    // Every HTTP request has a separate file descriptor. A seek beyond the
+    // write position waits for those bytes, never a false EOF or zero padding.
+    private final class Cursor implements PlexRelay.Reader {
+        final Fetch fetch;
+        final RandomAccessFile input;
+        final long length;
+        Cursor(Fetch f)throws IOException{
+            fetch=f;length=f.length;input=new RandomAccessFile(f.file,"r");
+        }
+        @Override public long length(){return length;}
+        @Override public int read(long position,byte[] dest,int count)throws IOException{
+            if(position<0 || count<=0 || count>dest.length)throw new IOException("Invalid read.");
+            if(position>=length)return -1;
+            int n;
+            synchronized(PlexBuffer.this){
+                long until=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(WAIT_MS);
+                while(!closed && !fetch.done && position>=fetch.available)pause(until);
+                if(closed || fetch.error!=null)throw new IOException("Playback interrupted.");
+                n=(int)Math.min(count,fetch.available-position);
+            }
+            if(n<=0)throw new EOFException();
+            input.seek(position);input.readFully(dest,0,n);
+            return n;
+        }
+        @Override public void close()throws IOException{input.close();}
     }
 
     /** Replace the look-ahead window, dropping obsolete queued retries on skips. */
     synchronized void prefetch(List<String> ids){
         if(closed)return;
+        windowOwner=current;
         next.clear();
         for(String id:ids){
             if(id!=null && !id.isEmpty())next.add(id);
@@ -99,20 +151,23 @@ final class PlexBuffer implements Closeable {
         while(it.hasNext()){
             Fetch f=it.next();
             if(!f.requested && !f.running && !next.contains(f.id)){
-                f.task.cancel(false);it.remove();
+                f.task.cancel(false);it.remove();f.file.delete();
             }
         }
+        warm();
+    }
+    private void warm(){
+        // Keep the connection available to the song that is playing first.
+        if(closed || !windowOwner.equals(current) || pending.containsKey(current))return;
         for(String id:next)if(cached(id)==null)request(id,false);
     }
 
-    // All scheduling and publication use the same lock, never held for network I/O.
     private Fetch request(String id,boolean play){
         Fetch f=pending.get(id);
         if(f==null){
             f=new Fetch(id,folder);pending.put(id,f);
         }else{
             if(!play || f.requested)return f;
-            // A foreground request for a prefetched song takes over the same transfer.
             f.deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(WAIT_MS);
             if(!f.running)f.task.cancel(false);
         }
@@ -126,6 +181,72 @@ final class PlexBuffer implements Closeable {
         f.task=(play?foreground:background).schedule(()->fetch(f,play),delay,TimeUnit.MILLISECONDS);
     }
 
+    // A new attempt starts at byte zero. If a speaker has a live view, compare
+    // every byte already published before appending, keeping its descriptor valid.
+    private final class Transfer implements PlexAudioSink,Closeable {
+        final Fetch f;
+        RandomAccessFile out;
+        long position,prefix;
+        byte[] compare;
+        Transfer(Fetch f){this.f=f;}
+        @Override public void begin(String part,long length)throws IOException{
+            if(out!=null || part==null || length==0 || length< -1)throw new Permanent("Invalid Plex audio.");
+            if(length>fileLimit)throw new Permanent("This song is too large to buffer.");
+            synchronized(PlexBuffer.this){
+                if(closed)throw new InterruptedIOException();
+                if(f.published){
+                    if(!part.equals(f.part) || length>=0 && length!=f.length)throw changed();
+                    prefix=f.available;
+                }else{
+                    f.part=part;f.length=length;f.available=0;
+                }
+            }
+            try{
+                out=new RandomAccessFile(f.file,"rw");
+                if(prefix==0)out.setLength(0);
+                else if(out.length()<prefix)throw changed();
+            }catch(Permanent e){throw e;}
+            catch(IOException e){throw storage();}
+        }
+        @Override public void write(byte[] block,int count)throws IOException{
+            if(out==null || count<=0 || count>block.length)throw new IOException("Invalid Plex audio.");
+            if(position+count>fileLimit)throw new Permanent("This song is too large to buffer.");
+            if(f.length>=0 && position+count>f.length)throw changed();
+            int check=(int)Math.min(count,Math.max(0,prefix-position));
+            try{
+                if(check>0){
+                    if(compare==null || compare.length<check)compare=new byte[check];
+                    out.readFully(compare,0,check);
+                    for(int i=0;i<check;i++)if(compare[i]!=block[i])throw changed();
+                }
+                if(check<count)out.write(block,check,count-check);
+            }catch(Permanent e){throw e;}
+            catch(IOException e){throw storage();}
+            position+=count;
+            synchronized(PlexBuffer.this){
+                if(closed || !f.requested && !next.contains(f.id))throw new IOException("No longer needed.");
+                // Repeatedly receiving the same short prefix is not progress.
+                if(position>f.furthest){
+                    f.furthest=position;
+                    f.deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(f.requested?WAIT_MS:WINDOW);
+                }
+                // Keep the last byte until upstream has validated the entire body.
+                long visible=f.length>0?Math.min(f.length-1,position):0;
+                if(visible>f.available){
+                    f.available=visible;
+                    PlexBuffer.this.notifyAll();
+                }
+            }
+        }
+        void verify()throws IOException{
+            if(out==null || position==0 || position!=out.length() || f.length>=0 && position!=f.length)
+                throw new EOFException();
+        }
+        @Override public void close()throws IOException{if(out!=null)out.close();}
+    }
+    private static Permanent storage(){return new Permanent("Can’t buffer this song. Check available phone storage.");}
+    private static Permanent changed(){return new Permanent("The audio changed. Choose the song again.");}
+
     private void fetch(Fetch f,boolean play){
         boolean expired;
         synchronized(this){
@@ -134,32 +255,36 @@ final class PlexBuffer implements Closeable {
             expired=System.nanoTime()-f.deadline>=0;
         }
         IOException failure=null;
-        try{
+        try(Transfer transfer=new Transfer(f)){
             if(expired)throw new IOException();
-            source.download(f.id,f.file);
-            f.length=f.file.length();
-            if(f.length==0)throw new IOException();
-            if(f.length>MAX_FILE)throw new Permanent("This song is too large to buffer.");
+            source.stream(f.id,transfer);
+            transfer.verify();
         }catch(Permanent denied){failure=denied;}
         catch(IOException | RuntimeException offline){failure=new IOException("Couldn’t load this song from Plex.");}
         synchronized(this){
             f.running=false;
             if(closed){f.file.delete();folder.delete();return;}
             if(!f.requested && !next.contains(f.id)){
-                pending.remove(f.id);f.file.delete();return;
+                pending.remove(f.id);f.file.delete();notifyAll();return;
             }
             if(failure!=null){
-                f.file.delete();
+                if(!f.published){f.available=0;f.file.delete();}
                 long delay=1000L<<Math.min(3,f.failures++);
                 if(!(failure instanceof Permanent) && f.deadline-System.nanoTime()>TimeUnit.MILLISECONDS.toNanos(delay)){
                     schedule(f,delay);return;
                 }
+                f.file.delete();
             }else{
-                if(f.requested)current=f.id;
+                f.available=f.length=f.file.length();
                 ready.put(f.id,f);
-                trim();
             }
-            f.error=failure;f.done=true;pending.remove(f.id);notifyAll();
+            f.error=failure;f.done=true;pending.remove(f.id);
+            if(failure==null){
+                if(f.requested && !f.published)current=f.id;
+                trim();
+                if(f.published && f.id.equals(current))warm();
+            }
+            notifyAll();
         }
     }
 
@@ -167,7 +292,7 @@ final class PlexBuffer implements Closeable {
         long bytes=0;
         for(Fetch item:ready.values())bytes+=item.length;
         Iterator<Fetch> it=ready.values().iterator();
-        while((bytes>LIMIT || ready.size()>6) && it.hasNext()){
+        while((bytes>budget || ready.size()>6) && it.hasNext()){
             Fetch item=it.next();
             if(current.equals(item.id))continue;
             bytes-=item.length;

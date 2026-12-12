@@ -828,7 +828,7 @@ public final class MainActivity extends Activity {
                     }
                     break;
                 case 4:
-                    new AlertDialog.Builder(this).setTitle("Wave 2.9.0")
+                    new AlertDialog.Builder(this).setTitle("Wave 2.9.1")
                             .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nWave is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();

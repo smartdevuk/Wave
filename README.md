@@ -4,7 +4,7 @@
 
 **Wave is an everyday alternative to the Sonos app on Android.** Start an album in the kitchen, add the living room and turn down just the kitchen. When a song catches your ear, hold it in the queue to save it to a playlist. The music keeps playing.
 
-**[Download Wave 2.9.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.9.0.apk)** · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [User guide](GUIDE.md) · [SHA-256](downloads/SHA256SUMS)
+**[Download Wave 2.9.1 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.9.1.apk)** · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [User guide](GUIDE.md) · [SHA-256](downloads/SHA256SUMS)
 
 You’ll need Android 10 or later and an existing Sonos system on the same home network. Keep the official Sonos app for setup, firmware updates and managing music services. Already using Wave? Install the signed APK over your current version to keep your playlists, subscriptions and play counts.
 
@@ -44,7 +44,7 @@ The demo uses Wave 2.7’s Android interface, simulated rooms and an original in
 Wave starts with your **Sonos music library**. For larger collections, choose **Plex Media Server** under **Settings & help → Music source**.
 
 - **[Plex at home](GUIDE.md#using-plex)** lets you browse the full Plex catalogue. Your speakers read the shared files directly, so you can close Wave once the queue is ready.
-- **[Plex at another house](GUIDE.md#remote-plex-playback)** works without a local copy of the music. Choose your Plex Home profile once. Wave buffers the song on your phone and sends it to your Sonos rooms. Keep the phone on their Wi-Fi. You can lock the screen.
+- **[Plex at another house](GUIDE.md#remote-plex-playback)** works without a local copy of the music. Choose your Plex Home profile once. Wave sends the opening audio to Sonos while the rest of the song downloads. Keep the phone on their Wi-Fi. You can lock the screen.
 
 Wave remembers the profile, server and music library. After a reboot it [reconnects automatically](GUIDE.md#automatic-plex-reconnection), even if the server has moved to a new address. During remote playback it tries to keep the next two tracks ready for short interruptions.
 

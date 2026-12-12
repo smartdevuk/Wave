@@ -14,6 +14,8 @@ import java.util.function.BooleanSupplier;
 /** Only the playing item needs an envelope. Don't download audio or scan a library to draw one. */
 final class PlayerWaveform {
     private static final ExecutorService worker=Executors.newSingleThreadExecutor();
+    // Waiting for the rest of a remote song must leave local analysis available.
+    private static final ExecutorService remoteWorker=Executors.newSingleThreadExecutor();
     private static final LruCache<String,float[]> analysed=new LruCache<>(128);
     private final Handler main=new Handler(Looper.getMainLooper());
     private final WaveformBar bar;
@@ -39,7 +41,7 @@ final class PlayerWaveform {
         MusicCatalog.Entry remote=episode==null?MusicHistory.original(track):null;
         if(episode==null && remote==null && !MusicHistory.library(track))return;
         String source=now.uri;
-        task=worker.submit(()->{
+        task=(remote==null?worker:remoteWorker).submit(()->{
             BooleanSupplier wanted=()->generation==token && !Thread.currentThread().isInterrupted();
             try {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
@@ -51,11 +53,15 @@ final class PlayerWaveform {
             }catch(IOException | RuntimeException unavailable){ /* Keep seeking independent of analysis. */ }
         });
     }
-    private float[] remote(MusicCatalog.Entry song,String url,int seconds,BooleanSupplier wanted){
+    private float[] remote(MusicCatalog.Entry song,String url,int seconds,BooleanSupplier wanted)throws IOException{
         String key=PodcastStore.digest(song.uri+"\n"+seconds);
         float[] cached=analysed.get(key);
         if(cached!=null)return cached;
         File file=PlexMusicService.cached(url);
+        // Sonos can start before the file is complete. Only follow an existing
+        // transfer, and leave the decorative wave in place until it finishes.
+        if(file==null && wanted.getAsBoolean())
+            file=PlexMusicService.awaitCached(url,TimeUnit.MINUTES.toMillis(5));
         if(file==null || !wanted.getAsBoolean())return null;
         return remember(key,AudioPeaks.read(app,Uri.fromFile(file),seconds,wanted),wanted);
     }

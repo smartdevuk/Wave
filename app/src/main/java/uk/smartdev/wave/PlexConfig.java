@@ -342,6 +342,10 @@ class PlexConfig {
         if(!remote || !PlexHttp.audioPath(path))throw new IOException("Unsupported Plex audio.");
         read(client->{client.download(path,destination);return null;});
     }
+    void stream(String path,PlexAudioSink sink)throws IOException{
+        if(!remote || !PlexHttp.audioPath(path) || sink==null)throw new IOException("Unsupported Plex audio.");
+        read(client->{client.stream(path,sink);return null;});
+    }
     String art(String path){
         return path!=null && THUMB.matcher(path).matches()?ART+key+path:"";
     }

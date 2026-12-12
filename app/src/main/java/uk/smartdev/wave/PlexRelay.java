@@ -9,19 +9,26 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * LAN endpoint for completed audio files. Only a registered Sonos peer with the
- * exact random track URL can request that track. The resolver owns the cache.
- * Never pass a request path, remote URL or HTTP headers to the resolver.
+ * LAN endpoint for buffered music. Only a registered Sonos peer with the
+ * exact random track URL can request that track. The opener owns the cache.
+ * Never pass a request path, remote URL or HTTP headers to the opener.
  */
 final class PlexRelay implements AutoCloseable {
-    interface Resolver {File resolve(String trackId) throws IOException;}
+    interface Opener {Reader open(String trackId) throws IOException;}
+    interface Reader extends Closeable {
+        // Stable full track length, even while the first bytes are playing.
+        long length() throws IOException;
+        // Block at a download gap until bytes arrive or the read fails. Each
+        // request owns its handle, including concurrent range reads and seeks.
+        int read(long position,byte[] dest,int count) throws IOException;
+    }
 
     private static final int MAX_PEERS=6;
     private static final Pattern RANGE=Pattern.compile("(?i)bytes\\s*=\\s*([0-9]*)-([0-9]*)");
     private final ServerSocket server=new ServerSocket();
     private final SecureRandom random=new SecureRandom();
     private final String origin;
-    private final Resolver resolver;
+    private final Opener opener;
     private final Map<String,Track> tracks=new HashMap<>(),paths=new HashMap<>();
     private final Set<InetAddress> speakers=new HashSet<>();
     private final Set<Peer> peers=new HashSet<>();
@@ -34,8 +41,12 @@ final class PlexRelay implements AutoCloseable {
         Track(String id,String path,String mime){this.id=id;this.path=path;this.mime=mime;}
     }
 
-    PlexRelay(String phoneIp,Resolver resolver) throws IOException {
-        this.resolver=Objects.requireNonNull(resolver);
+    static PlexRelay streaming(String phoneIp,Opener opener) throws IOException {
+        return new PlexRelay(phoneIp,opener);
+    }
+
+    private PlexRelay(String phoneIp,Opener opener) throws IOException {
+        this.opener=Objects.requireNonNull(opener);
         try {
             InetAddress local=address(phoneIp);
             server.bind(new InetSocketAddress(local,0),MAX_PEERS);
@@ -194,20 +205,17 @@ final class PlexRelay implements AutoCloseable {
             for(int i=1;i<headers.length;i++)if(headers[i].regionMatches(true,0,"Range:",0,6))
                 range=range==null?headers[i].substring(6).trim():"";
 
-            // Hold the opened file across cache eviction and give concurrent
-            // range reads independent cursors. Only completed files are served.
             activity=progress=System.nanoTime();
-            RandomAccessFile audio;
+            Reader audio=null;
+            long size;
             try{
-                File file=resolver.resolve(track.id);
-                if(file==null || !file.isFile())throw new FileNotFoundException();
-                audio=new RandomAccessFile(file,"r");
+                audio=opener.open(track.id);
+                if(audio==null || (size=audio.length())<=0)throw new IOException("Music unavailable.");
             }catch(IOException | RuntimeException unavailable){
+                if(audio!=null)dispose(audio);
                 reply(out,"503 Service Unavailable",0,"Retry-After: 3\r\n");return;
             }
-            try(RandomAccessFile source=audio){
-                long size=source.length();
-                if(size==0){reply(out,"503 Service Unavailable",0,"Retry-After: 3\r\n");return;}
+            try(Reader source=audio){
                 long first=0,last=size-1;
                 String extra="Content-Type: "+track.mime+"\r\n";
                 if(range!=null){
@@ -225,14 +233,18 @@ final class PlexRelay implements AutoCloseable {
                 }
                 long left=last-first+1;
                 reply(out,range==null?"200 OK":"206 Partial Content",left,extra);
+                activity=progress=System.nanoTime();
                 if(head)return;
-                source.seek(first);
+                long position=first;
                 byte[] buffer=new byte[32*1024];
                 while(!closed && left>0){
-                    int n=source.read(buffer,0,(int)Math.min(left,buffer.length));
-                    if(n<=0)break;
+                    int count=(int)Math.min(left,buffer.length);
+                    int n=source.read(position,buffer,count);
+                    // Once headers are sent, truncate on failure so the speaker
+                    // can retry. Never send an error page inside the audio.
+                    if(n<=0 || n>count)throw new EOFException();
                     out.write(buffer,0,n);
-                    left-=n;
+                    position+=n;left-=n;
                     activity=progress=System.nanoTime();
                 }
             }

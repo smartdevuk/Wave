@@ -193,9 +193,15 @@ final class PlexCatalog {
         return path.substring(path.lastIndexOf('.')+1).toLowerCase(Locale.ROOT);
     }
 
+    void download(String uri,java.io.File file)throws IOException{
+        config.download(audioPart(uri),file);
+    }
+    void stream(String uri,PlexAudioSink sink)throws IOException{
+        config.stream(audioPart(uri),sink);
+    }
     // Resolve a fresh part only when needed. A rescan can replace a part key
     // without changing the song. A playlist is never an arbitrary media URL.
-    void download(String uri,java.io.File file)throws IOException{
+    private String audioPart(String uri)throws IOException{
         if(!config.remote || !remoteUri(uri) || !uri.startsWith("wave-plex:"+config.key+"/"))
             throw new PlexBuffer.Permanent("Choose the original Plex profile and library.");
         String id=uri.substring(uri.indexOf('/')+1,uri.lastIndexOf('.'));
@@ -212,8 +218,7 @@ final class PlexCatalog {
                 String path=part.getAttribute("key");
                 if(!"0".equals(part.getAttribute("exists")) && PlexHttp.audioPath(path) &&
                         uri.endsWith("."+extension(path))){
-                    config.download(path,file);
-                    return;
+                    return path;
                 }
             }
         }

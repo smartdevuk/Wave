@@ -143,6 +143,10 @@ final class PlexHttp {
     static boolean audioPath(String path){
         return path!=null && path.length()<100 && AUDIO.matcher(path).matches();
     }
+    void stream(String path,PlexAudioSink sink)throws IOException{
+        if(!remote || !audioPath(path) || sink==null || token.isEmpty())throw invalid();
+        request(path,false,sink);
+    }
     // A listener can seek or reconnect at any moment. A partly fetched track
     // must never replace an existing file or appear at the final path.
     void download(String path,File destination)throws IOException{
@@ -152,7 +156,14 @@ final class PlexHttp {
         try{temp=File.createTempFile("wave-audio-",".part",destination.getAbsoluteFile().getParentFile());}
         catch(IOException | SecurityException e){throw storage();}
         try{
-            request(path,false,temp);
+            try(OutputStream out=openFile(temp)){
+                stream(path,new PlexAudioSink(){
+                    public void begin(String part,long length){}
+                    public void write(byte[] block,int count)throws IOException{
+                        try{out.write(block,0,count);}catch(IOException e){throw storage();}
+                    }
+                });
+            }
             check();
             try{
                 Files.move(temp.toPath(),destination.toPath(),StandardCopyOption.ATOMIC_MOVE,
@@ -167,7 +178,7 @@ final class PlexHttp {
     }
     private static IOException invalid(){return new IOException("Invalid Plex library request.");}
 
-    private byte[] request(String path,boolean image,File audio)throws IOException{
+    private byte[] request(String path,boolean image,PlexAudioSink audio)throws IOException{
         check();
         if(path==null || path.length()>8192)throw invalid();
         int q=path.indexOf('?');
@@ -212,14 +223,15 @@ final class PlexHttp {
             http.setRequestProperty("Accept",audio!=null?"*/*":image?"image/*":"application/xml");
             if(audio!=null)http.setRequestProperty("Accept-Encoding","identity");
             http.setRequestProperty("X-Plex-Product","Wave");
-            http.setRequestProperty("X-Plex-Version","2.9.0");
+            http.setRequestProperty("X-Plex-Version","2.9.1");
             http.setRequestProperty("X-Plex-Platform","Android");
             http.setRequestProperty("X-Plex-Client-Identifier",clientId);
             if(start!=null)http.setRequestProperty(START,start);
             if(size!=null)http.setRequestProperty(SIZE,size);
             if(!probe && !token.isEmpty())http.setRequestProperty("X-Plex-Token",token);
-            return receive(http,audio!=null?MAX_AUDIO:image?MAX_IMAGE:MAX_XML,audio);
-        }catch(AuthException | ReplyError | Unavailable known){throw known;}
+            return receive(http,audio!=null?MAX_AUDIO:image?MAX_IMAGE:MAX_XML,audio,endpoint);
+        }catch(SinkFailure local){throw local.problem;}
+        catch(AuthException | ReplyError | Unavailable known){throw known;}
         catch(UnknownHostException unavailable){throw new Unavailable("Couldn’t resolve the secure Plex address. Check your network.");}
         catch(SSLException secure){throw new Unavailable("Couldn’t verify the secure connection to Plex.");}
         catch(InterruptedIOException timeout){
@@ -234,7 +246,13 @@ final class PlexHttp {
     static final class ReplyError extends IOException {
         ReplyError(String message){super(message);}
     }
-    private static byte[] receive(HttpURLConnection http,int limit,File audio)throws IOException{
+    // Keep local writes distinct from network I/O. A full disk must not put
+    // the saved server into discovery or interrupt unrelated catalogue reads.
+    private static final class SinkFailure extends IOException {
+        final IOException problem;
+        SinkFailure(IOException problem){this.problem=problem;}
+    }
+    private static byte[] receive(HttpURLConnection http,int limit,PlexAudioSink audio,String path)throws IOException{
         int code=http.getResponseCode();
         if(code==401 || code==403 || code==498)throw new AuthException();
         // Plex uses 509 when direct playback exceeds the server's available bandwidth.
@@ -245,6 +263,7 @@ final class PlexHttp {
         long length=http.getContentLengthLong();
         if(length>limit)throw new ReplyError("Plex response is too large.");
         if(audio!=null){
+            if(length==0 || length< -1)throw new Unavailable("Incorrect Plex response length.");
             String type=http.getContentType();
             if(type!=null){
                 type=type.split(";",2)[0].trim().toLowerCase(Locale.ROOT);
@@ -256,7 +275,12 @@ final class PlexHttp {
                     !"identity".equalsIgnoreCase(http.getContentEncoding()))throw new ReplyError("Unexpected audio response.");
         }
         ByteArrayOutputStream memory=audio==null?new ByteArrayOutputStream(length>0?(int)length:16384):null;
-        try(InputStream input=http.getInputStream();OutputStream out=audio==null?memory:openFile(audio)){
+        try(InputStream input=http.getInputStream()){
+            check();
+            if(audio!=null){
+                try{audio.begin(path,length);}
+                catch(IOException e){throw new SinkFailure(e);}
+            }
             byte[] block=new byte[audio==null?16384:65536];
             int size=0;
             long end=System.nanoTime()+(audio==null?30000000000L:300000000000L);
@@ -268,7 +292,12 @@ final class PlexHttp {
                 size+=n;
                 if(size>limit)throw new ReplyError("Plex response is too large.");
                 if(length>=0 && size>length)throw new Unavailable("Incorrect Plex response length.");
-                try{out.write(block,0,n);}catch(IOException e){throw storage();}
+                if(audio==null)memory.write(block,0,n);
+                else{
+                    check();
+                    try{audio.write(block,n);}
+                    catch(IOException e){throw new SinkFailure(e);}
+                }
             }
             check();
             if(size==0 || length>=0 && length!=size)throw new Unavailable("Incomplete reply from Plex.");
