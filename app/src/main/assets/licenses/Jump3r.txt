@@ -1,9 +1,9 @@
-Wave uses Jump3r 1.0.5, the Java port of LAME, for MP3 encoding.
+SoYes uses Jump3r 1.0.5, the Java port of LAME, for MP3 encoding.
 The de.sciss.jump3r.mp3 and de.sciss.jump3r.mpg class files are unmodified.
-Wave omits the desktop front ends. The library is provided under the GNU
+SoYes omits the desktop front ends. The library is provided under the GNU
 Lesser General Public License version 2.1 or later, without warranty.
 See LGPL-2.1.txt for the licence. Source, per-file notices and rebuild
-instructions are included in the accompanying Wave project's third-party
+instructions are included in the accompanying SoYes project's third-party
 directory. Modification and relinking with a compatible replacement library
 and reverse engineering for debugging these modifications are permitted.
 

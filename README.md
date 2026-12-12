@@ -1,65 +1,63 @@
-<p align="center">
-  <a href="https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4"><img src="media/demo.gif" width="100%" alt="Wave for Android. A song plays in three Sonos rooms as the listener drags the playhead along its waveform."></a>
-</p>
+# SoYes for Android
 
-**Wave is an everyday alternative to the Sonos app on Android.** Start an album in the kitchen, add the living room and turn down just the kitchen. When a song catches your ear, hold it in the queue to save it to a playlist. The music keeps playing.
+**Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
-**[Download Wave 2.10.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/Wave-2.10.0.apk)** · [32-second demo with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [User guide](GUIDE.md) · [SHA-256](downloads/SHA256SUMS)
+**[Download SoYes 3.0.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/SoYes-3.0.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
 
-You’ll need Android 10 or later and an existing Sonos system on the same home network. Keep the official Sonos app for setup, firmware updates and managing music services. Already using Wave? Install the signed APK over your current version to keep your playlists, subscriptions and play counts.
-
-## One screen for the song, the rooms and the queue
+[Windows](https://github.com/smartdevuk/SoYes) · [macOS](https://github.com/smartdevuk/SoYes-Mac) · [Linux and Chromebook](https://github.com/smartdevuk/SoYes-Linux)
 
 <p align="center">
-  <img src="media/sonos.png" width="31%" alt="Now playing with a measured waveform, group volume and the current song highlighted in the queue">
-  <img src="media/rooms.png" width="31%" alt="Three rooms grouped together with separate volume sliders and a fourth room ready to join">
-  <img src="media/save.png" width="31%" alt="Saving the playing song to Evening mix from the queue">
+  <img src="media/sonos.png" width="31%" alt="Sonos player with the song artwork, waveform, volume control and queue">
+  <img src="media/rooms.png" width="31%" alt="Room picker with a volume slider for each speaker">
+  <img src="media/music.png" width="31%" alt="Quick Play mixes, playlists and listening history on the Music tab">
 </p>
 
-- **[Swipe down to control Sonos](GUIDE.md#android-media-controls).** Pause or resume, jump to the previous or next song and adjust the playing group’s volume without reopening Wave. The Android media card shows the track, cover, room and volume.
-- **Follow the music.** Tap or drag the waveform to skip ahead. The white line marks your place.
-- **Move between rooms.** Tap the room name to add or remove speakers, adjust one room or switch groups. The volume slider on the player controls the whole group.
-- **Choose what’s next.** Tap a song in the [ten-track preview](media/queue10.png) to jump to it. Open the [full queue](media/queue.png) to reorder or remove tracks. Hold a library song or the current cover to save it to a Wave playlist.
-- **Fine-tune the sound.** Adjust bass and treble by room or set a sleep timer. A compatible Beam also gives you speech enhancement and night mode.
+## Install or update
 
-The demo uses Wave 2.7’s Android interface, simulated rooms and an original instrumental, *Winding Roads*. The waveform comes from the track itself. [Link a music folder or import measurements](GUIDE.md#sonos-waveforms) to see the shape of your own songs. When Wave can’t read the audio, a repeating pattern shows playback progress.
+You’ll need Android 10 or later. Open the downloaded APK and choose **Install** on a new phone or **Update** if Wave is already installed. Use the official Sonos app to set up speakers, add music services and install firmware updates.
 
-## Pick something to play
+**Wave is now SoYes.** Version 3 brings a dark interface with mint controls, photographic Quick Play tiles and the same visual style as the desktop apps. We kept the original Android package and signing certificate so you can update directly from the published Wave builds. **Keep Wave installed** to retain playlists, podcast subscriptions, downloads, listening history and Plex settings. If Android rejects the update, [check the installation notes](GUIDE.md#install-or-update) before deleting any data.
+
+## Pick a room and a song
+
+1. Join your speakers’ Wi-Fi. Tap the room name on **Sonos** to choose a group or adjust an individual speaker.
+2. Open **Music**. Tap a **Quick Play** mix to start up to 24 songs or hold it to preview and save the selection. You can also search by artist, track or album.
+3. On **Sonos**, drag the waveform to seek, tap a song in the queue to play it or hold a library track to save it to a playlist. Open **View all** to reorder the queue.
+4. [Swipe down for Android media controls](GUIDE.md#android-media-controls) to pause, skip or change group volume while using another app.
+
+[Link your music folder or import measurements](GUIDE.md#sonos-waveforms) for a waveform drawn from the audio. A repeating pattern shows progress when SoYes can’t read the track. Sound settings include room EQ, loudness and a sleep timer. Compatible speakers also offer speech enhancement and night mode.
+
+## Explore your library
+
+SoYes starts with the **Sonos music library**. For a collection larger than the speakers can index, open **Settings & help → Music source** and select **Plex Media Server**.
+
+- **[Plex at home](GUIDE.md#using-plex)** lets you browse your Plex catalogue and map its folders to a network share the speakers already know. Once tracks have finished queuing, the speakers can keep playing with the phone off.
+- **[Plex at another house](GUIDE.md#remote-plex-playback)** sends music through the listener’s phone to their speakers. Keep the phone connected to the speakers’ Wi-Fi with internet access. You can lock the screen. SoYes remembers your chosen Plex Home profile, server and library and [retries after a restart](GUIDE.md#automatic-plex-reconnection).
+- **[Most played and UK hits](GUIDE.md#most-played-and-uk-hits)** bring back frequently played songs and match your music with hits by decade. **Album picks** rotates up to eight albums you own from a snapshot of Spotify’s worldwide top 100.
+- **[Playlists](GUIDE.md#playlists)** stay on this phone. You can copy a Sonos or Plex playlist and edit the copy without changing the original.
+
+## Podcasts, radio and other apps
 
 <p align="center">
-  <img src="media/music.png" width="31%" alt="Genre shortcuts, a playlist and the five most played songs">
-  <img src="media/search.png" width="31%" alt="Search results for light across artists, songs and albums">
-  <img src="media/podcasts.png" width="31%" alt="Phone podcast player with episode artwork, speed controls and Up next">
+  <img src="media/podcasts.png" width="31%" alt="Podcast player on Android with playback speed and Up next">
+  <img src="media/stream.png" width="31%" alt="Stream controls for sending eligible phone audio to Sonos">
 </p>
 
-**Your music.** See results as you type, tap a genre to start a mix or hold it to [preview the selection](media/mix.png). [Your playlists](media/playlist.png) sit just below Quick play. Start at the beginning, shuffle or tap any song to begin there.
+**[Podcasts](GUIDE.md#podcasts)** — Search by show name, paste a feed address or import subscriptions with OPML. Listen on Sonos or use the phone player for downloads, speed controls, bookmarks and chapters.
 
-**Most played and UK hits.** Revisit the songs you play most in Wave or find the hits you own from the ’80s, ’90s and other eras. Both lists show five songs, with **Play all** and [View all](media/ranking.png) for up to 100. [Album picks](media/album-picks.png) shuffles up to eight albums you own from a snapshot of Spotify’s 100 most streamed albums worldwide.
+**[Radio and favourites](GUIDE.md#sonos)** — Open the Sonos tab for stations, shows and other favourites exposed by your system. Some services require their own app.
 
-**[Podcasts](GUIDE.md#podcasts).** Search for a show, paste a feed or import subscriptions with OPML. Play an episode on Sonos or listen on your phone with downloads, speed controls, bookmarks and chapters. On the [Sonos tab](GUIDE.md#sonos), play saved radio stations or open a supported podcast favourite to choose an episode.
-
-**[Audio from other apps](GUIDE.md#stream-phone-audio).** Use [Stream](media/stream.png) to share eligible Android audio with a room or group. Android asks for permission, some apps block capture and there’s a short delay.
-
-## Sonos by default, Plex if you want it
-
-Wave starts with your **Sonos music library**. For larger collections, choose **Plex Media Server** under **Settings & help → Music source**.
-
-- **[Plex at home](GUIDE.md#using-plex)** lets you browse the full Plex catalogue. Your speakers read the shared files directly, so you can close Wave once the queue is ready.
-- **[Plex at another house](GUIDE.md#remote-plex-playback)** works without a local copy of the music. Choose your Plex Home profile once. Wave sends the opening audio to Sonos while the rest of the song downloads. Keep the phone on their Wi-Fi. You can lock the screen.
-
-Wave remembers the profile, server and music library. After a reboot it [reconnects automatically](GUIDE.md#automatic-plex-reconnection), even if the server has moved to a new address. During remote playback it tries to keep the next two tracks ready for short interruptions.
-
-[Choose a music source](media/music-source.png) · [Select a profile](media/plex-profiles.png) · [Remote playback](media/plex-remote.png) · [Match shared folders](media/shared-folders.png) · [Search large libraries](GUIDE.md#search-and-large-libraries)
+**[Stream phone audio](GUIDE.md#stream-phone-audio)** — Share eligible audio from another Android app with a room or group. Android asks for permission, some apps block capture and there’s a short delay.
 
 ## Artwork and privacy
 
-Wave looks for covers in your library first. The app includes [100 fallback covers](app/src/main/assets/charts/ALBUMS.md) for Album picks, so those work offline. **Online album artwork** is on by default. For missing covers, Wave can send artist and album names to [MusicBrainz](https://musicbrainz.org/) and fetch images from the [Cover Art Archive](https://coverartarchive.org/). You can turn this off in **Settings & help**.
+SoYes checks your own covers first. It includes [100 fallback covers](app/src/main/assets/charts/ALBUMS.md) for Album picks. **Online album artwork** is enabled by default. For missing covers SoYes may send artist and album names to [MusicBrainz](https://musicbrainz.org/) and request images from the [Cover Art Archive](https://coverartarchive.org/). You can switch this off in **Settings & help**.
 
-Wave matches charts on your phone. Chart providers never receive your track list or listening history. [Data and device access](GUIDE.md#data-and-device-access)
+Chart matching happens on your phone. Chart providers don’t receive your track list or listening history. [Data and device access](GUIDE.md#data-and-device-access)
 
 ## Build and test
 
-Use JDK 21, Android SDK Platform 35 and Build Tools 35.0.0. Set `ANDROID_HOME` and run these commands on Linux with Python 3. The first step restores verified thumbnail assets from the release APK in this repository.
+On Linux, use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Python 3, zip and FFmpeg. Set `ANDROID_HOME` to your SDK directory. The first step restores verified thumbnail assets from a release APK in this repository.
 
 ```sh
 python3 tools/fetch_covers.py
@@ -67,13 +65,16 @@ python3 tools/fetch_covers.py
 ./tests/test-all.sh
 ```
 
-The local build produces `out/Wave.apk` with your own signing key. Android requires the original certificate for an in-place update. See [build instructions](GUIDE.md#building) and [Android tests](GUIDE.md#verification).
+The local build produces `out/SoYes.apk` signed with your own key. Test it on a separate device or emulator if you have the published release installed. See [build instructions](GUIDE.md#building) and [Android tests](GUIDE.md#verification).
 
-## Credits
+## Credits and previous releases
 
-Wave is an independent project with no affiliation with Sonos or Plex. Local controls depend on speaker firmware and network settings.
+SoYes is independent of Sonos and Plex. Local controls depend on speaker firmware and network settings. Screenshots show simulated rooms and listening data.
 
+- [Space Grotesk font and SIL Open Font License](app/src/main/assets/licenses/SpaceGrotesk-OFL.txt)
 - [Jump3r MP3 encoder, source and LGPL notices](third-party/README.md)
 - [UK Top 10 data, Wikipedia contributors and CC BY-SA 4.0 attribution](app/src/main/assets/charts/SOURCES.md)
 - [All-time Spotify album chart snapshot and Kworb attribution](app/src/main/assets/charts/ALBUMS.md)
 - [Apple Music UK Top 100 feed](https://rss.marketingtools.apple.com/api/v2/gb/music/most-played/100/songs.json)
+
+The repository keeps its original name so existing links still work. [Earlier Wave APKs](downloads/) · [Wave 2.7 video with sound](https://github.com/smartdevuk/Wave/raw/refs/heads/main/media/demo.mp4) · [Wave 2.7 animation](media/demo.gif)

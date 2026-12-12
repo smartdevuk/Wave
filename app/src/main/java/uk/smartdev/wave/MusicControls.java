@@ -45,7 +45,7 @@ final class MusicControls {
             if(last!=null)level=last;
         }
         try{
-            media=new MediaSession(context,"Wave on Sonos");
+            media=new MediaSession(context,"SoYes on Sonos");
             media.setSessionActivity(open);
             media.setCallback(new MediaSession.Callback(){
                 @Override public void onPlay(){send(PLAY);}
@@ -92,7 +92,7 @@ final class MusicControls {
                 .setSmallIcon(R.drawable.ic_wave).setContentTitle(title()).setContentText(details())
                 .setContentIntent(open).setDeleteIntent(command(HIDE))
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_TRANSPORT)
-                .setColor(0xffc3a5ff).setOnlyAlertOnce(true).setShowWhen(false).setOngoing(busy() || playing());
+                .setColor(0xff42f5cf).setOnlyAlertOnce(true).setShowWhen(false).setOngoing(busy() || playing());
         if(Build.VERSION.SDK_INT>=31)n.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         if(cover!=null)n.setLargeIcon(cover);
         Notification.MediaStyle style=new Notification.MediaStyle();

@@ -1,20 +1,20 @@
 # UK hits reference
 
-Wave uses this offline data file to find music already in a Sonos library. The index contains 9,189 title and artist matches. Its earliest recorded UK top-ten entry is 1952-11-14 and its latest is 2026-12-03. The 2026 collection is partial. Entries describe chart appearances. Original releases may be earlier. Tracks that never reached the top ten will be missing.
+SoYes uses this offline data file to find music already in a Sonos library. The index contains 9,189 title and artist matches. Its earliest recorded UK top-ten entry is 1952-11-14 and its latest is 2026-12-03. The 2026 collection is partial. Entries describe chart appearances. Original releases may be earlier. Tracks that never reached the top ten will be missing.
 
 ## Ranking
 
-Wave assigns each track 10 points for each place above 11th at its peak, plus 6 points for each week in the UK top ten, up to 20 weeks. For example, a track reaching second place and spending five weeks in the top ten scores 120. This is a Wave ranking, independent of sales totals or current streaming counts.
+SoYes assigns each track 10 points for each place above 11th at its peak, plus 6 points for each week in the UK top ten, up to 20 weeks. For example, a track reaching second place and spending five weeks in the top ten scores 120. This is a SoYes ranking, independent of sales totals or current streaming counts.
 
 ## Changes and format
 
-The reference combines factual fields from annual tables. Wave normalises whitespace, removes footnotes, splits separately credited double A-side titles and groups repeated entries using the title and lead artist. It keeps the earliest recorded top-ten entry and the highest score among records with that date. Covers by different artists can appear separately. Reissues, name changes and variations in credits can affect matches.
+The reference combines factual fields from annual tables. SoYes normalises whitespace, removes footnotes, splits separately credited double A-side titles and groups repeated entries using the title and lead artist. It keeps the earliest recorded top-ten entry and the highest score among records with that date. Covers by different artists can appear separately. Reissues, name changes and variations in credits can affect matches.
 
-The four columns in `hits.tsv` are chart entry date (YYYY-MM-DD), track title, artist credit and Wave score. The file uses UTF-8 with tabs and no header. To refresh the source cache from the current editions of the pages below, run `python3 build_hits.py --refresh` from an empty working directory containing the script. It requires Python 3, lxml, curl and an English date locale. Run `python3 build_hits.py` to rebuild from an existing cache. Revisions to source data can change the results.
+The four columns in `hits.tsv` are chart entry date (YYYY-MM-DD), track title, artist credit and SoYes score. The file uses UTF-8 with tabs and no header. To refresh the source cache from the current editions of the pages below, run `python3 build_hits.py --refresh` from an empty working directory containing the script. It requires Python 3, lxml, curl and an English date locale. Run `python3 build_hits.py` to rebuild from an existing cache. Revisions to source data can change the results.
 
 ## Attribution and licence
 
-The UK top-ten reference is adapted from Wikipedia contributors, “List of UK top-ten singles in …” on English Wikipedia, under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/). The modified data in hits.tsv is made available under that same licence. The annual pages below link to their contributors through the page histories. This attribution covers the reference data separately from the Wave application. The source data and derived scores are supplied without warranty.
+The UK top-ten reference is adapted from Wikipedia contributors, “List of UK top-ten singles in …” on English Wikipedia, under [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/). The modified data in hits.tsv is made available under that same licence. The annual pages below link to their contributors through the page histories. This attribution covers the reference data separately from the SoYes application. The source data and derived scores are supplied without warranty.
 
 ## Annual sources
 

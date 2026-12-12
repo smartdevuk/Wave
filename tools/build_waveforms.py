@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make a Wave seek-bar index from a mounted Sonos share, using Python 3.9+ and FFmpeg.
+"""Make a SoYes seek-bar index from a mounted Sonos share, using Python 3.9+ and FFmpeg.
 
     python3 tools/build_waveforms.py "/mnt/music" -o Wave.waveforms
 
@@ -136,7 +136,7 @@ def build(root, output, prefix, jobs):
     finally:
         cache.close()
     write_index(output, records)
-    print(f'\nImport {output} in Wave.')
+    print(f'\nImport {output} in SoYes.')
 
 
 def main():

@@ -27,7 +27,7 @@ public final class WaveTile extends TileService {
         Tile t=getQsTile();
         if (t==null) return;
         StreamService.Session s=StreamService.active;
-        t.setLabel("Wave");
+        t.setLabel("SoYes");
         t.setState(s==null?Tile.STATE_INACTIVE:Tile.STATE_ACTIVE);
         t.setSubtitle(s==null?"Stream phone audio":s.room.name);
         t.setContentDescription(s==null?"Start phone audio":"Stop phone audio");

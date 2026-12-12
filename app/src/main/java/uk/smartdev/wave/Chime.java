@@ -41,6 +41,6 @@ final class Chime {
                     SystemClock.sleep(80);
             } catch(RuntimeException failure) { onError.run(); }
             finally { if (track!=null) track.release(); playing.set(false); }
-        },"Wave chime").start();
+        },"SoYes chime").start();
     }
 }

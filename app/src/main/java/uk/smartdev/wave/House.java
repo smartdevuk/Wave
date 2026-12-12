@@ -99,7 +99,7 @@ final class House {
             if (manual) throw new IOException("No Sonos response from " + seed + ". Check the address and UPnP setting.");
         }
         WifiManager wifi = context.getSystemService(WifiManager.class);
-        WifiManager.MulticastLock lock = wifi == null ? null : wifi.createMulticastLock("Wave:discovery");
+        WifiManager.MulticastLock lock = wifi == null ? null : wifi.createMulticastLock("SoYes:discovery");
         try {
             if (lock != null) lock.acquire();
             List<String> ips = Sonos.discover(phone);

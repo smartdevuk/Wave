@@ -18,7 +18,7 @@ import java.util.UUID;
 import uk.smartdev.wave.MusicCatalog.Entry;
 
 /**
- * Wave playlists live on the phone. Each row holds a local track and DIDL
+ * SoYes playlists live on the phone. Each row holds a local track and DIDL
  * or a profile-scoped Plex reference. Never persist a temporary relay URL.
  * Immutable snapshots also keep an in-progress play request stable during edits.
  */

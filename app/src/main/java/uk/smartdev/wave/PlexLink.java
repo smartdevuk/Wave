@@ -32,7 +32,7 @@ final class PlexLink {
             this.device=device;
             this.client=client;this.id=id;this.code=code;
             url="https://app.plex.tv/auth#?clientID="+client+"&code="+code
-                    +"&context%5Bdevice%5D%5Bproduct%5D=Wave";
+                    +"&context%5Bdevice%5D%5Bproduct%5D=SoYes";
         }
     }
 
@@ -350,8 +350,8 @@ final class PlexLink {
             h.setInstanceFollowRedirects(false);h.setUseCaches(false);
             h.setConnectTimeout(6000);h.setReadTimeout(8000);
             h.setRequestProperty("Accept",home?"application/xml":"application/json");
-            h.setRequestProperty("X-Plex-Product","Wave");
-            h.setRequestProperty("X-Plex-Version","2.10.0");
+            h.setRequestProperty("X-Plex-Product","SoYes");
+            h.setRequestProperty("X-Plex-Version","3.0.0");
             h.setRequestProperty("X-Plex-Platform","Android");
             h.setRequestProperty("X-Plex-Client-Identifier",client);
             if(!token.isEmpty())h.setRequestProperty("X-Plex-Token",token);

@@ -429,7 +429,7 @@ final class PodcastStore {
             HttpURLConnection c=(HttpURLConnection)(network==null ? target.openConnection() : network.openConnection(target));
             try {
                 c.setConnectTimeout(probe?4500:9500); c.setReadTimeout(probe?6000:18000); c.setInstanceFollowRedirects(false);
-                c.setRequestProperty("User-Agent","Wave/2.2 (Android Podcast Player)");
+                c.setRequestProperty("User-Agent","SoYes/3.0.0 (Android Podcast Player)");
                 c.setRequestProperty("Accept-Encoding","identity");
                 c.setUseCaches(false);
                 if(probe)c.setRequestProperty("Range","bytes=0-4095");
@@ -559,7 +559,7 @@ final class PodcastStore {
         XmlSerializer x=Xml.newSerializer();
         x.setOutput(out,"UTF-8"); x.startDocument("UTF-8",true);
         x.startTag(null,"opml").attribute(null,"version","2.0");
-        x.startTag(null,"head").startTag(null,"title").text("Wave podcasts").endTag(null,"title").endTag(null,"head");
+        x.startTag(null,"head").startTag(null,"title").text("SoYes podcasts").endTag(null,"title").endTag(null,"head");
         x.startTag(null,"body");
         for (Show s:shows()) x.startTag(null,"outline").attribute(null,"type","rss").attribute(null,"text",s.title)
                 .attribute(null,"title",s.title).attribute(null,"xmlUrl",s.feed).endTag(null,"outline");

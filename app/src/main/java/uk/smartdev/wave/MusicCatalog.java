@@ -15,7 +15,7 @@ import static uk.smartdev.wave.Sonos.*;
 
 /**
  * Sonos's own Music Library index. A directory id is opaque, including any path
- * escapes. A user query is the only part Wave should percent-encode.
+ * escapes. A user query is the only part SoYes should percent-encode.
  * Synchronous, off the UI thread. No account or network share credentials.
  */
 final class MusicCatalog {

@@ -59,7 +59,7 @@ public class PlexLinkTest {
                     public int getResponseCode(){
                         assertFalse(getInstanceFollowRedirects());
                         assertEquals(CLIENT,getRequestProperty("X-Plex-Client-Identifier"));
-                        assertEquals("Wave",getRequestProperty("X-Plex-Product"));
+                        assertEquals("SoYes",getRequestProperty("X-Plex-Product"));
                         assertEquals(resources()?ACCOUNT:null,getRequestProperty("X-Plex-Token"));
                         // This simulated Plex deployment only supports the traditional PIN flow.
                         if(url.toString().equals("https://clients.plex.tv/api/v2/pins")){

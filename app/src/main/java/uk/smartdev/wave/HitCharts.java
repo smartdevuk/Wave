@@ -52,7 +52,7 @@ final class HitCharts {
         List<Song> sorted=new ArrayList<>(hits.size());
         for(Hit hit:hits) sorted.add(hit.song);
         if(sorted.isEmpty())throw new IOException("No chart entries were found for this period.");
-        return new Ranking(sorted,"UK Top 10 by peak and weeks on chart · Wave ranking");
+        return new Ranking(sorted,"UK Top 10 by peak and weeks on chart · SoYes ranking");
     }
     /** Share one validated response between the three current UK chart filters. */
     private static Ranking current(Context c,int period,boolean refresh)throws IOException {
@@ -87,7 +87,7 @@ final class HitCharts {
         c.setConnectTimeout(6500);c.setReadTimeout(9500);
         c.setInstanceFollowRedirects(false);
         c.setRequestProperty("Accept","application/json");
-        c.setRequestProperty("User-Agent","Wave/2.10.0 Android");
+        c.setRequestProperty("User-Agent","SoYes/3.0.0 Android");
         try {
             if(c.getResponseCode()!=200)throw new IOException("The UK chart is unavailable. Try a decade or try later.");
             try(InputStream input=c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream()){

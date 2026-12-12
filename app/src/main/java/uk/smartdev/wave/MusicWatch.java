@@ -14,7 +14,7 @@ import uk.smartdev.wave.Sonos.Now;
 import uk.smartdev.wave.Sonos.Room;
 import static uk.smartdev.wave.MusicControls.*;
 
-/** One controller for playback initiated in Wave. Releasing it leaves Sonos playing. */
+/** One controller for playback initiated in SoYes. Releasing it leaves Sonos playing. */
 public final class MusicWatch extends Service {
     static final int ID=67;
     static final String CHANNEL="wave-sonos-player";
@@ -35,7 +35,7 @@ public final class MusicWatch extends Service {
         try{c.startForegroundService(request);}
         catch(RuntimeException denied){
             end(c);
-            Toast.makeText(c,"Music is playing. Open Wave for room controls.",Toast.LENGTH_SHORT).show();
+            Toast.makeText(c,"Music is playing. Open SoYes for room controls.",Toast.LENGTH_SHORT).show();
         }
     }
     static void end(Context context){

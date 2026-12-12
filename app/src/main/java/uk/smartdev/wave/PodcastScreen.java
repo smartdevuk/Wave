@@ -10,7 +10,6 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Shader;
-import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -200,9 +199,9 @@ final class PodcastScreen {
         if (pendingStart>=0 && screen!=HOME) {
             LinearLayout progress=panel(false),bar=a.row();
             a.pad(bar,12,3,3);
-            opening=lines(a.label(loadingLabel(),14,PASTEL),2);
+            opening=lines(a.label(loadingLabel(),14,SOFT),2);
             a.flex(bar,opening,WRAP_CONTENT);
-            TextView cancel=a.label("Cancel",14,PURPLE);
+            TextView cancel=a.label("Cancel",14,MINT);
             a.pad(cancel,10,0,0); a.button(cancel,"Cancel episode",v->{
                 if (pendingStart!=player.requestId()) return;
                 pendingStart=-1;
@@ -296,17 +295,17 @@ final class PodcastScreen {
         }
     }
     private Symbol icon(LinearLayout l,String name,String desc,int size,Runnable run) {
-        Symbol icon=new Symbol(name,PASTEL,size);
+        Symbol icon=new Symbol(name,SOFT,size);
         icon.setBackground(a.touch(0,0,22));
         a.button(icon,desc,v->run.run());
         a.add(l,icon,44,44);
         return icon;
     }
     private TextView action(String text,boolean primary,Runnable fn) {
-        TextView v=a.label(text,15,primary?DEEP:PASTEL);
+        TextView v=a.label(text,15,primary?DEEP:SOFT);
         a.pad(v,12,10,10);
         v.setGravity(Gravity.CENTER); v.setMinimumHeight(a.dp(46));
-        v.setBackground(a.touch(primary?PURPLE:0xff2e2341,primary?0:0xff514268,12));
+        v.setBackground(a.touch(primary?MINT:TILE,primary?0:TILE_EDGE,12));
         a.button(v,text,b->fn.run()); return v;
     }
     private TextView lines(TextView t,int max) {
@@ -319,9 +318,7 @@ final class PodcastScreen {
     private LinearLayout panel(boolean hero) {
         LinearLayout c=a.col();
         if (hero) {
-            GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xff2a1e3d,0xff1d172a,0xff16131f});
-            d.setCornerRadius(a.dp(19)); d.setStroke(a.dp(1),0xff524167); c.setBackground(d);
+            c.setBackground(SoYesArt.player(a,false));
             a.pad(c,16,15,15);
         } else c.setBackground(a.box(PANEL,BORDER,16));
         return c;
@@ -336,10 +333,9 @@ final class PodcastScreen {
         return artwork(row,e.art,backup,size);
     }
     private FrameLayout artwork(LinearLayout r,String url,String backup,int size) {
-        FrameLayout frame=new FrameLayout(a);
-        frame.setBackground(a.box(0xff392851,0xff54446d,11));
-        frame.setClipToOutline(true);
-        frame.addView(new Icon(a,"radio",PURPLE,Math.round(size*.53f)),
+        FrameLayout frame=new SoYesArt.Cover(a,11);
+        frame.setBackground(a.box(TILE,TILE_EDGE,11));
+        frame.addView(new Icon(a,"radio",MINT,Math.round(size*.53f)),
                 new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
         if (url!=null && !url.isEmpty() || !backup.isEmpty()) {
             ImageView image=new ImageView(a);
@@ -393,7 +389,7 @@ final class PodcastScreen {
             a.gap(root,21);
             LinearLayout card=panel(false);
             LinearLayout row=a.row(); a.pad(row,15,16,16);
-            a.add(row,new Icon(a,"plus",PURPLE,20),22,24); a.gap(row,11);
+            a.add(row,new Icon(a,"plus",MINT,20),22,24); a.gap(row,11);
             LinearLayout labels=a.col();
             labels.addView(a.label("Import subscriptions",16,INK)); a.gap(labels,4);
             labels.addView(copy("Open an OPML file from another player."));
@@ -412,7 +408,7 @@ final class PodcastScreen {
             int idx=i;
             TextView t=a.label(names[i],14,shelf==i?INK:SUB);
             a.pad(t,2,8,8); t.setGravity(Gravity.CENTER); t.setMinimumHeight(a.dp(38));
-            t.setBackground(a.touch(shelf==i?0xff3a2b50:0,shelf==i?0xff594671:0,10));
+            t.setBackground(a.touch(shelf==i?SELECTED:0,shelf==i?SELECTED_EDGE:0,10));
             t.setSelected(shelf==i);
             a.button(t,names[i],v->{shelf=idx; count=PAGE; redraw();});
             a.flex(tabs,t,WRAP_CONTENT);
@@ -443,10 +439,10 @@ final class PodcastScreen {
             paint.setShader(null);
             for (int r=0;r<4;r++) {
                 paint.setStrokeWidth(d*.8f);
-                paint.setColor(0xffb791f1); paint.setAlpha(80-r*18);
+                paint.setColor(0xff319ba6); paint.setAlpha(80-r*18);
                 c.drawCircle(x,y,(30+r*11)*d,paint);
             }
-            paint.setShader(new LinearGradient(0,0,w,0,new int[]{0xff805cbd,0xffc9a9ff,0xff80ebcf},null,Shader.TileMode.CLAMP));
+            paint.setShader(new LinearGradient(0,0,w,0,new int[]{0xff1da99a,0xff42f5cf,0xff80ebcf},null,Shader.TileMode.CLAMP));
             paint.setStrokeWidth(d*2.7f);
             for (int j=-1;j<=1;j+=2) {
                 for (int i=0;i<24;i++) {
@@ -483,7 +479,7 @@ final class PodcastScreen {
         });
     }
     private void searchBox(LinearLayout parent,String initial) {
-        LinearLayout bar=a.row(); bar.setBackground(a.box(0xff15111f,0xff57466c,14));
+        LinearLayout bar=a.row(); bar.setBackground(a.box(0xff0b111a,TILE_EDGE,14));
         EditText field=new EditText(a);
         entry=field;
         field.setTextColor(INK); field.setHintTextColor(FAINT); field.setTextSize(15);
@@ -501,7 +497,7 @@ final class PodcastScreen {
         });
         a.flex(bar,field,50);
         Icon go=icon(bar,"search","Search podcasts",21,()->submit(field));
-        go.set("search",DEEP); go.setBackground(a.touch(PURPLE,0,11));
+        go.set("search",DEEP); go.setBackground(a.touch(MINT,0,11));
         a.gap(bar,4);
         parent.addView(bar);
     }
@@ -705,7 +701,7 @@ final class PodcastScreen {
         for (Episode e:s.episodes) if (!hidePlayed || !db.played(e)) rows.add(e);
         a.gap(root,8); LinearLayout controls=a.row();
         a.flex(controls,a.label(rows.size()+" episode"+(rows.size()==1?"":"s"),14,SUB),WRAP_CONTENT);
-        TextView show=a.label(hidePlayed?"Show all":"Hide played",14,PURPLE);
+        TextView show=a.label(hidePlayed?"Show all":"Hide played",14,MINT);
         show.setBackground(a.touch(0,0,12));
         a.button(show,show.getText().toString(),v->{hidePlayed=!hidePlayed; count=PAGE; redraw();});
         a.add(controls,show,WRAP_CONTENT,45); root.addView(controls);
@@ -720,7 +716,7 @@ final class PodcastScreen {
             LinearLayout row=a.row(); row.setPadding(a.dp(9),a.dp(13),a.dp(4),a.dp(13));
             FrameLayout thumb=episodeArt(row,e,58);
             Symbol play=new Symbol("play",INK,14);
-            play.setBackground(a.box(0xe91b112b,0x90dfceff,14));
+            play.setBackground(a.box(0xe90b111a,0x90f3f6fa,14));
             FrameLayout.LayoutParams badge=new FrameLayout.LayoutParams(a.dp(25),a.dp(25),Gravity.END|Gravity.BOTTOM);
             badge.setMarginEnd(a.dp(3)); badge.bottomMargin=a.dp(3);
             thumb.addView(play,badge);
@@ -728,7 +724,7 @@ final class PodcastScreen {
             a.gap(row,12);
             LinearLayout info=a.col();
             if (showNames) {
-                info.addView(lines(a.label((queue?(i+1)+"  ·  ":"")+e.show,12,PURPLE),1)); a.gap(info,3);
+                info.addView(lines(a.label((queue?(i+1)+"  ·  ":"")+e.show,12,MINT),1)); a.gap(info,3);
             }
             info.addView(lines(a.label(e.title,15,db.played(e)?SUB:INK),3));
             String meta=summary(e);
@@ -764,7 +760,7 @@ final class PodcastScreen {
             int size=history?previous.size():next.size();
             TextView t=a.label(title+(size==0?"":"  ·  "+size),14,active?INK:SUB);
             t.setGravity(Gravity.CENTER);
-            t.setBackground(a.touch(active?0xff3a2b50:0,active?0xff594671:0,10));
+            t.setBackground(a.touch(active?SELECTED:0,active?SELECTED_EDGE:0,10));
             t.setSelected(active); a.button(t,title,v->{priorList=history;playerCount=PAGE;redraw();});
             a.flex(tabs,t,39);
         }
@@ -786,7 +782,7 @@ final class PodcastScreen {
     }
     private void step(LinearLayout controls,boolean forward){
         String symbol=forward?"nextEpisode":"previousEpisode";
-        Symbol icon=new Symbol(symbol,PASTEL,23);
+        Symbol icon=new Symbol(symbol,SOFT,23);
         boolean active=forward?player.hasNextEpisode():player.hasPreviousEpisode();
         a.button(icon,forward?"Next episode":"Previous episode",v->{
             if (player.busy) return;
@@ -805,7 +801,7 @@ final class PodcastScreen {
         a.gap(row,12);
         LinearLayout centre=a.col();
         centre.addView(lines(a.title(e.title,fullPlayer?19:17),fullPlayer?4:2)); a.gap(centre,5);
-        centre.addView(lines(a.label(e.show,fullPlayer?14:13,PASTEL),fullPlayer?2:1));
+        centre.addView(lines(a.label(e.show,fullPlayer?14:13,SOFT),fullPlayer?2:1));
         a.button(centre,"Show episode details for "+e.title,v->details(e));
         a.flex(row,centre,WRAP_CONTENT);
         if (!fullPlayer) icon(row,"more","Episode options",20,()->episodeOptions(e));
@@ -841,14 +837,14 @@ final class PodcastScreen {
         a.flex(times,right,WRAP_CONTENT); hero.addView(times);
         a.gap(hero,5);
         LinearLayout controls=a.row(); controls.setGravity(Gravity.CENTER);
-        rate=a.label("",14,PASTEL); rate.setGravity(Gravity.CENTER);
+        rate=a.label("",14,SOFT); rate.setGravity(Gravity.CENTER);
         rate.setBackground(a.touch(0,0,20));
         a.button(rate,"Playback speed",v->speed());
         if (fullPlayer) step(controls,false); else a.flex(controls,rate,48);
-        Symbol rewind=new Symbol("rewind",PASTEL,27);
+        Symbol rewind=new Symbol("rewind",SOFT,27);
         a.button(rewind,"Back 15 seconds",v->jump(e,position(e)-15));
         rewind.setBackground(a.touch(0,0,22)); a.flex(controls,rewind,48);
-        toggle=new Symbol("play",DEEP,28); toggle.setBackground(a.touch(PURPLE,0,30));
+        toggle=new Symbol("play",DEEP,28); toggle.setBackground(a.touch(MINT,0,30));
         a.button(toggle,"Play episode",v->{
             if (player.busy) {
                 if(player.remote) player.endRemote();
@@ -863,10 +859,10 @@ final class PodcastScreen {
             refresh();
         });
         a.add(controls,toggle,55,55);
-        Symbol next=new Symbol("forward",PASTEL,27);
+        Symbol next=new Symbol("forward",SOFT,27);
         a.button(next,"Forward 30 seconds",v->jump(e,position(e)+30));
         next.setBackground(a.touch(0,0,22)); a.flex(controls,next,48);
-        Symbol mark=new Symbol("mark",PASTEL,22);
+        Symbol mark=new Symbol("mark",SOFT,22);
         a.button(mark,"Save bookmark",v->{
             int t=position(e); db.mark(e,t); toast("Bookmark saved at "+time(t));
         });
@@ -876,7 +872,7 @@ final class PodcastScreen {
         if (fullPlayer) {
             LinearLayout extras=a.row();a.gap(hero,5);
             a.add(extras,rate,52,42);
-            TextView notes=a.label("Episode notes",14,PURPLE);
+            TextView notes=a.label("Episode notes",14,MINT);
             notes.setGravity(Gravity.CENTER);notes.setBackground(a.touch(0,0,12));
             a.button(notes,"Episode notes",v->details(e));a.flex(extras,notes,42);
             a.add(extras,mark,52,42);hero.addView(extras);
@@ -906,7 +902,7 @@ final class PodcastScreen {
         toggle.setContentDescription(cancel?"Stop Sonos playback":playing?"Pause podcast":"Play podcast");
         toggle.setAlpha(player.busy && !cancel ? .55f : 1f);
         rate.setText(player.remote?"1×":Float.toString(player.speed).replaceFirst("\\.0$","")+"×");
-        rate.setTextColor(player.remote?FAINT:PASTEL);
+        rate.setTextColor(player.remote?FAINT:SOFT);
         String error=player.error==null?"":player.error;
         if(error.isEmpty() && player.busy && player.remote) error=player.stage;
         if (!TextUtils.equals(failure.getText(),error)) failure.setText(error);
@@ -935,11 +931,11 @@ final class PodcastScreen {
     private void output(LinearLayout holder,boolean flexible) {
         LinearLayout target=a.row();
         target.setMinimumHeight(a.dp(44)); target.setBackground(a.touch(0,0,10));
-        a.add(target,new Symbol(PHONE.equals(chosenRoute())?"phone":"cast",PURPLE,18),21,24); a.gap(target,7);
-        outputName=a.label(routeLabel(),14,PASTEL); a.ellipsise(outputName);
+        a.add(target,new Symbol(PHONE.equals(chosenRoute())?"phone":"cast",MINT,18),21,24); a.gap(target,7);
+        outputName=a.label(routeLabel(),14,SOFT); a.ellipsise(outputName);
         LinearLayout.LayoutParams params=a.lp(WRAP_CONTENT,WRAP_CONTENT); params.weight=1;
         target.addView(outputName,params);
-        a.gap(target,5); a.add(target,new Icon(a,"chevron",PURPLE,16),17,20);
+        a.gap(target,5); a.add(target,new Icon(a,"chevron",MINT,16),17,20);
         a.button(target,"Choose playback output",v->chooseOutput());
         if (flexible) {
             LinearLayout space=a.row();
@@ -963,7 +959,7 @@ final class PodcastScreen {
     private String routeLabel() {
         String id=chosenRoute();
         if (PHONE.equals(id)) return "This phone";
-        if (MIRROR.equals(id)) return "Through Wave";
+        if (MIRROR.equals(id)) return "Through SoYes";
         if (a.house.find(id)!=null) return a.house.label(id)+(id.equals(currentRoute()) && player.bridging?" · Relay":"");
         if(player.retryTarget!=null && player.retryTarget.id.equals(id))return player.retryTarget.name;
         return id.equals(currentRoute()) && !player.roomName.isEmpty()?player.roomName:"Choose output";
@@ -971,14 +967,14 @@ final class PodcastScreen {
     private void chooseOutput() {
         List<String> ids=new ArrayList<>(), names=new ArrayList<>();
         ids.add(PHONE); names.add("This phone");
-        if (StreamService.active!=null) { ids.add(MIRROR); names.add("Through Wave  ·  "+a.destinationName()); }
+        if (StreamService.active!=null) { ids.add(MIRROR); names.add("Through SoYes  ·  "+a.destinationName()); }
         for (Room r:a.house.rooms) if (r.id.equals(r.coordinator)) {
             ids.add(r.id); names.add(a.house.label(r.id)+"  ·  Sonos");
         }
         CharSequence[] items=names.toArray(new String[0]);
         final int[] selected={ids.indexOf(chosenRoute())};
         boolean transfer=player.current!=null && player.playing;
-        TextView note=copy("Sonos gets the episode link, including access tokens. If it can’t open the link, Wave can send a local copy over Wi-Fi. Your phone speaker stays off for both.");
+        TextView note=copy("Sonos gets the episode link, including access tokens. If it can’t open the link, SoYes can send a local copy over Wi-Fi. Your phone speaker stays off for both.");
         a.pad(note,22,9,8);
         dialog(new AlertDialog.Builder(a).setTitle(transfer?"Move playback":"Play podcasts on")
                 .setSingleChoiceItems(items,selected[0],(d,i)->selected[0]=i).setView(note)
@@ -1099,7 +1095,7 @@ final class PodcastScreen {
         LinearLayout header=a.row(), names=a.col();
         episodeArt(header,e,74); a.gap(header,13);
         names.addView(a.title(e.title,18)); a.gap(names,7);
-        names.addView(a.label(e.show,14,PURPLE)); a.flex(header,names,WRAP_CONTENT);
+        names.addView(a.label(e.show,14,MINT)); a.flex(header,names,WRAP_CONTENT);
         body.addView(header); a.gap(body,11);
         body.addView(copy(summary(e))); a.gap(body,15);
         body.addView(copy(e.description.isEmpty()?"No episode notes were provided.":e.description));
@@ -1167,8 +1163,8 @@ final class PodcastScreen {
                 .setNegativeButton("Cancel",null)));
         option(labels,jobs,"Using podcasts",()->a.info("Using podcasts",
                 "Search by show name or paste an RSS link. Tap Follow to keep a show here. Tap the title for notes or the play icon to listen.\n\n"+
-                "Choose a room from the output menu to send an episode link directly to Sonos. Wave checks redirected links first. If Sonos can’t play one, Wave downloads a temporary copy and serves it to that room. Keep Wi-Fi on while Relay is shown.\n\n"+
-                "For a saved episode or a private link, use Play via local relay. To change speed, start streaming in Stream and choose Through Wave.\n\n"+
+                "Choose a room from the output menu to send an episode link directly to Sonos. SoYes checks redirected links first. If Sonos can’t play one, SoYes downloads a temporary copy and serves it to that room. Keep Wi-Fi on while Relay is shown.\n\n"+
+                "For a saved episode or a private link, use Play via local relay. To change speed, start streaming in Stream and choose Through SoYes.\n\n"+
                 "On your phone, Up next takes priority over automatic continuation. The bookmark icon saves your place. Episode options contain your bookmarks and any publisher chapters.\n\n"+
                 "Name searches go to Apple Podcasts UK. Feeds, artwork and audio come from their providers. Your subscriptions and listening history are stored locally."));
         menu("Podcast options",labels,jobs);
@@ -1201,7 +1197,7 @@ final class PodcastScreen {
         Intent i=new Intent(export?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType(export?"text/xml":"*/*");
-        if (export) i.putExtra(Intent.EXTRA_TITLE,"Wave-subscriptions.opml");
+        if (export) i.putExtra(Intent.EXTRA_TITLE,"SoYes-subscriptions.opml");
         try { a.startActivityForResult(i,export?EXPORT:IMPORT); }
         catch (RuntimeException unavailable) { toast("No file picker available."); }
     }

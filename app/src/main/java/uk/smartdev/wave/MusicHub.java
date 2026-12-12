@@ -35,8 +35,6 @@ final class MusicHub {
     private String editing="",adding="";
     private boolean expanded;
     private volatile Job running;
-    private HorizontalScrollView shortcuts;
-    private int shortcutX;
     private final class Job {
         volatile boolean cancelled;
         final String origin=screen.key();
@@ -135,49 +133,47 @@ final class MusicHub {
     }
     private void quick(){
         LinearLayout title=a.row();
-        TextView heading=a.title("Quick play",20);
-        a.button(heading,"How quick play works",v->a.info("Quick play","Tap an icon to shuffle up to 24 tracks. Hold it to preview the mix and save it to a playlist.\n\nWave uses genres, artists, album names and song titles in your library. Christmas appears in December and Summer from June to August."));
+        a.add(title,new Icon(a,"bolt",MINT,20),21,24); a.gap(title,6);
+        TextView heading=a.title("Quick Play",20);
+        a.button(heading,"How quick play works",v->a.info("Quick Play","Tap a mix to shuffle up to 24 tracks. Hold it to preview the mix and save it to a playlist.\n\nSoYes uses genres, artists, album names and song titles in your library. Christmas appears in December and Summer from June to August."));
         a.flex(title,heading,WRAP_CONTENT);
-        LinearLayout all=a.row();
-        a.add(all,screen.glyph("shuffle",PURPLE,16),20,20);a.gap(all,5);
-        all.addView(a.label("Any genre",14,PURPLE));
-        a.button(all,"Shuffle All songs",v->mix("All songs",false));
-        all.setOnLongClickListener(v->{mix("All songs",true);return true;});
-        a.add(title,all,WRAP_CONTENT,40);
+        List<String> names=QuickMix.names(Calendar.getInstance().get(Calendar.MONTH)+1);
+        // Keep all six tiles on screen. Move shuffle-all to the header when a seasonal mix is available.
+        if(names.size()>6){
+            names.remove("All songs");
+            LinearLayout all=a.row();
+            a.add(all,screen.glyph("shuffle",MINT,16),20,20);a.gap(all,5);
+            all.addView(a.label("Any genre",14,MINT));
+            a.button(all,"Shuffle All songs",v->mix("All songs",false));
+            all.setOnLongClickListener(v->{mix("All songs",true);return true;});
+            a.add(title,all,WRAP_CONTENT,40);
+        }else title.addView(a.label("Hold to preview",12,SUB));
         a.add(root,title,MATCH_PARENT,40);a.gap(root,7);
-        int month=Calendar.getInstance().get(Calendar.MONTH)+1;
-        if(shortcuts!=null && shortcuts.getChildCount()!=0 && shortcuts.getWidth()>0)shortcutX=shortcuts.getScrollX();
-        HorizontalScrollView h=new HorizontalScrollView(a);shortcuts=h;h.setHorizontalScrollBarEnabled(false);
-        LinearLayout strip=a.row();
-        List<String> names=QuickMix.names(month);
-        names.remove("All songs");
-        int available=Math.min(610,a.getResources().getConfiguration().screenWidthDp)-36;
-        int width=Math.max(48,(available-3*(names.size()-1))/names.size());
-        int size=Math.min(59,width-5);
-        for(String name:names){
-            if(strip.getChildCount()>0)a.gap(strip,3);
-            LinearLayout tile=a.col();tile.setGravity(Gravity.CENTER_HORIZONTAL);
-            a.add(tile,new MixIcon(a,name),size,size);a.gap(tile,7);
-            TextView label=a.label(name,width<60?11:12,INK);
-            label.setMaxLines(1);label.setGravity(Gravity.CENTER);
-            label.setAutoSizeTextTypeUniformWithConfiguration(9,width<60?11:12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-            a.add(tile,label,MATCH_PARENT,20);
-            a.button(tile,"Shuffle "+name,v->mix(name,false));
-            tile.setOnLongClickListener(v->{mix(name,true);return true;});
-            a.add(strip,tile,width,WRAP_CONTENT);
+        int width=Math.min(610,a.getResources().getConfiguration().screenWidthDp);
+        int height=Math.max(65,Math.min(94,Math.round((width-52)/4.8f)));
+        for(int i=0;i<names.size();i+=3){
+            if(i>0)a.gap(root,8);
+            LinearLayout strip=a.row();
+            for(int j=i;j<Math.min(i+3,names.size());j++){
+                String name=names.get(j);
+                if(j!=i)a.gap(strip,8);
+                MixIcon tile=new MixIcon(a,name);
+                a.button(tile,"Shuffle "+name,v->mix(name,false));
+                tile.setOnLongClickListener(v->{mix(name,true);return true;});
+                a.flex(strip,tile,height);
+            }
+            a.add(root,strip,MATCH_PARENT,WRAP_CONTENT);
         }
-        h.addView(strip,new FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT));
-        a.add(root,h,MATCH_PARENT,WRAP_CONTENT);
-        if(shortcutX>0)h.post(()->{if(h==shortcuts)h.scrollTo(shortcutX,0);});
         a.gap(root,14);
     }
     void playlistRows(){
         listVersion=lists.version();
         List<Listing> all=lists.all();
         LinearLayout header=a.row();
+        a.add(header,screen.glyph("playlist",MINT,20),21,24);a.gap(header,6);
         a.flex(header,a.title("Playlists",20),WRAP_CONTENT);
         if(all.size()+saved.size()>2){
-            TextView more=a.label(expanded?"Less":"Show all",13,PURPLE);
+            TextView more=a.label(expanded?"Less":"Show all",13,MINT);
             a.pad(more,8,0,0);a.button(more,"Show "+(expanded?"fewer":"all")+" playlists",v->{expanded=!expanded;screen.redraw();});
             a.add(header,more,WRAP_CONTENT,44);
         }
@@ -186,7 +182,7 @@ final class MusicHub {
         LinearLayout card=a.col(); card.setBackground(a.box(PANEL,BORDER,16));root.addView(card);
         if(all.isEmpty() && saved.isEmpty()){
             LinearLayout row=a.row();a.pad(row,13,12,12);
-            a.add(row,screen.glyph("playlist",PURPLE,24),30,30); a.gap(row,10);
+            a.add(row,screen.glyph("playlist",MINT,24),30,30); a.gap(row,10);
             LinearLayout names=a.col();
             names.addView(a.label("Create a playlist",15,INK));a.gap(names,3);
             names.addView(a.text("Or hold any track or album to add it.",13,SUB,"sans-serif"));
@@ -213,7 +209,7 @@ final class MusicHub {
         if(savedTotal>saved.size() && (expanded || all.size()+saved.size()<=2)){
             a.divider(card);
             String allLabel="All "+screen.sourceName()+" playlists";
-            TextView jump=a.label(allLabel,14,PURPLE);jump.setGravity(Gravity.CENTER);
+            TextView jump=a.label(allLabel,14,MINT);jump.setGravity(Gravity.CENTER);
             a.button(jump,allLabel,v->screen.category(screen.usingPlex()?4:6)); a.add(card,jump,MATCH_PARENT,46);
         }
     }
@@ -226,7 +222,7 @@ final class MusicHub {
         tap.setOnLongClickListener(v->{hold.run();return true;});
         if(play!=null){
             screen.button(row,"shuffle","Shuffle "+title,shuffle);a.gap(row,4);
-            Icon triangle=new Icon(a,"play",DEEP,21);triangle.setBackground(a.touch(PURPLE,0,22));
+            Icon triangle=new Icon(a,"play",DEEP,21);triangle.setBackground(a.touch(MINT,0,22));
             a.button(triangle,"Play "+title+" from start",v->play.run());a.add(row,triangle,42,42);
         }else screen.button(row,"right","Open "+title,open);
         card.addView(row);
@@ -249,11 +245,11 @@ final class MusicHub {
     void addBanner(){
         Listing l=lists.find(adding);
         if(l==null){adding="";return;}
-        LinearLayout bar=a.row();bar.setBackground(a.box(0xff2c203c,BORDER,12)); a.pad(bar,12,5,5);
+        LinearLayout bar=a.row();bar.setBackground(a.box(TILE,BORDER,12)); a.pad(bar,12,5,5);
         LinearLayout names=a.col(); names.addView(screen.line("Adding to "+l.name,15,INK));a.gap(names,3);
-        names.addView(a.text("Tap a track or hold an album.",12,PASTEL,"sans-serif"));
+        names.addView(a.text("Tap a track or hold an album.",12,SOFT,"sans-serif"));
         a.flex(bar,names,WRAP_CONTENT);
-        TextView done=a.label("Done",15,PURPLE); done.setGravity(Gravity.CENTER); a.button(done,"Finish adding tracks",v->finishAdding());
+        TextView done=a.label("Done",15,MINT); done.setGravity(Gravity.CENTER); a.button(done,"Finish adding tracks",v->finishAdding());
         a.add(bar,done,58,43);root.addView(bar);a.gap(root,14);
     }
     boolean canSave(Entry e){return e!=null && (e.playable || e.folder && ("album".equals(e.kind)||"playlist".equals(e.kind)));}

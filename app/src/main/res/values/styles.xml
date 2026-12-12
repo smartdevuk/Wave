@@ -1,20 +1,20 @@
 <resources>
-    <color name="purple">#261B39</color>
-    <style name="WaveTheme" parent="android:style/Theme.Material.NoActionBar">
+    <color name="launcher_background">#0C151A</color>
+    <style name="SoYesTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:windowBackground">#0D0B13</item>
-        <item name="android:colorAccent">#C4A5FF</item>
-        <item name="android:statusBarColor">#0D0B13</item>
-        <item name="android:navigationBarColor">#0D0B13</item>
+        <item name="android:windowBackground">#090C11</item>
+        <item name="android:colorAccent">#42F5CF</item>
+        <item name="android:statusBarColor">#090C11</item>
+        <item name="android:navigationBarColor">#090C11</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
-        <item name="android:alertDialogTheme">@style/WaveDialog</item>
+        <item name="android:alertDialogTheme">@style/SoYesDialog</item>
     </style>
-    <style name="WaveDialog" parent="android:style/Theme.Material.Dialog.Alert">
+    <style name="SoYesDialog" parent="android:style/Theme.Material.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog</item>
-        <item name="android:colorAccent">#C4A5FF</item>
-        <item name="android:colorBackground">#201A2C</item>
-        <item name="android:textColorPrimary">#F5F1FF</item>
-        <item name="android:textColorSecondary">#C5BBD8</item>
+        <item name="android:colorAccent">#42F5CF</item>
+        <item name="android:colorBackground">#141B24</item>
+        <item name="android:textColorPrimary">#F3F6FA</item>
+        <item name="android:textColorSecondary">#ABB8C7</item>
     </style>
 </resources>

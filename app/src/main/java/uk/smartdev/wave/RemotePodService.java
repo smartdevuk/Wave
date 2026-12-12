@@ -64,7 +64,7 @@ public final class RemotePodService extends Service {
         try {
             c.startForegroundService(new Intent(c,RemotePodService.class).setAction(START).putExtra(TOKEN,token));
         } catch (RuntimeException denied) {
-            Toast.makeText(c,"Open Wave to control this podcast. Background controls are unavailable.",Toast.LENGTH_LONG).show();
+            Toast.makeText(c,"Open SoYes to control this podcast. Background controls are unavailable.",Toast.LENGTH_LONG).show();
         }
     }
 
@@ -179,7 +179,7 @@ public final class RemotePodService extends Service {
                     });
                 }
             };
-            session=new MediaSession(this,"Wave podcast on Sonos");
+            session=new MediaSession(this,"SoYes podcast on Sonos");
             session.setCallback(new MediaSession.Callback() {
                 private boolean current() { return active() && route==token; }
                 @Override public void onPause() { perform(token,PAUSE); }
@@ -206,7 +206,7 @@ public final class RemotePodService extends Service {
         try {
             if (needed) {
                 if (lock==null) {
-                    lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Wave:podcastRelay");
+                    lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SoYes:podcastRelay");
                     lock.setReferenceCounted(false);
                 }
                 long now=SystemClock.elapsedRealtime();

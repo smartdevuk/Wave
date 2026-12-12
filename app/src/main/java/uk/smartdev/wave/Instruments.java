@@ -8,9 +8,11 @@ import java.util.Locale;
 
 /** Small vector controls and the audio monitor. All positions here are device-independent. */
 final class Instruments {
-    static final int INK=0xfff5f1ff, SUB=0xffbeb3ce, FAINT=0xffa195b2, PURPLE=0xffc5a6ff,
-            PASTEL=0xffd8c6ff, GREEN=0xff87f0d4, BORDER=0xff3c324e, PANEL=0xff191522,
-            DEEP=0xff21152f, DARK=0xff0d0b13;
+    static final int INK=0xfff3f6fa, SOFT=0xffdae3ef, SUB=0xffa5b1c1, FAINT=0xff91a0b4,
+            MINT=0xff42f5cf, GREEN=0xff71fce0, DEEP=0xff03211d,
+            DARK=0xff090c11, PANEL=0xff10161e, BORDER=0xff25303d,
+            TILE=0xff1b242f, TILE_EDGE=0xff354351,
+            SELECTED=0xff11332f, SELECTED_EDGE=0xff206255;
     static int px(Context c, float n) { return Math.round(n*c.getResources().getDisplayMetrics().density); }
     static class Icon extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -40,6 +42,13 @@ final class Instruments {
             p.setStyle(Paint.Style.STROKE);
             p.setColor(colour); p.setStrokeWidth(1.75f);
             switch(symbol) {
+                case "bolt":
+                    p.setStyle(Paint.Style.FILL_AND_STROKE);
+                    lines(c,13,2,3,14,11,14,10,22,21,9,13,9,13,2);break;
+                case "queue":
+                    lines(c,3,5,21,5); lines(c,3,12,13,12); lines(c,3,19,10,19);
+                    p.setStyle(Paint.Style.FILL_AND_STROKE);
+                    lines(c,17,11,22,15,17,19,17,11);break;
                 case "timer":
                     c.drawCircle(12,13.3f,8.2f,p); lines(c,9.6f,2,14.4f,2);
                     lines(c,12,8.5f,12,13.2f,15.4f,15.1f); lines(c,18.3f,7.5f,20,5.6f);break;
@@ -122,6 +131,7 @@ final class Instruments {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final float d;
         final boolean master;
+        boolean linked=true;
         Level(Context c, boolean master) {
             super(c);
             this.master=master;
@@ -134,16 +144,16 @@ final class Instruments {
         @Override protected synchronized void onDraw(Canvas c) {
             float left=getPaddingLeft(), right=getWidth()-getPaddingRight(), y=getHeight()/2f;
             float x=left+(right-left)*(getProgress()-getMin())/Math.max(1f,getMax()-getMin());
-            p.setColor(master?0xff514460:0xff3f364d); p.setStrokeWidth(d*(master?5f:4));
+            p.setColor(master?0xff34545a:0xff293540); p.setStrokeWidth(d*(master?5f:4));
             p.setStrokeCap(Paint.Cap.ROUND);
             c.drawLine(left,y,right,y,p);
             if (!isEnabled()) return;
-            p.setColor(master?0xffbf9afa:0xffa888e4);
+            p.setColor(linked?MINT:SUB);
             if (x>left) c.drawLine(left,y,x,y,p);
             if (isPressed() || isFocused() && !isInTouchMode()) {
-                p.setColor(0x46cfafff); c.drawCircle(x,y,15*d,p);
+                p.setColor(0x3242f5cf); c.drawCircle(x,y,15*d,p);
             }
-            p.setColor(PASTEL); c.drawCircle(x,y,(master?8:6.5f)*d,p);
+            p.setColor(linked?MINT:SOFT); c.drawCircle(x,y,(master?7:6)*d,p);
         }
     }
 
@@ -161,14 +171,14 @@ final class Instruments {
         }
         @Override protected void onSizeChanged(int w,int h,int oldW,int oldH) {
             if (w>0) gradient=new LinearGradient(0,0,w,0,
-                    new int[]{0xffab82f1,0xffc9aaff,0xffa99bff,0xff89eed7},
+                    new int[]{0xff39a9dc,0xff42f5cf,0xff48d7ee,0xff89ffe9},
                     new float[]{0,.42f,.69f,1},Shader.TileMode.CLAMP);
         }
         @Override protected void onDraw(Canvas c) {
             float w=getWidth(), h=getHeight(), cy=h*.5f;
             p.setStyle(Paint.Style.STROKE); p.setShader(null);
             p.setStrokeCap(Paint.Cap.BUTT);
-            p.setStrokeWidth(Math.max(1f,d*.45f)); p.setColor(0x3d9478b8);
+            p.setStrokeWidth(Math.max(1f,d*.45f)); p.setColor(0x426e95bb);
             for (int row=0;row<5;row++) {
                 float y=h*(.04f+.23f*row);
                 for(float x=0;x<w;x+=3.4f*d) c.drawLine(x,y,x+d,y,p);

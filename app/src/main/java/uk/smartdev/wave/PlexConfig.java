@@ -197,7 +197,7 @@ class PlexConfig {
     void recheckIdentity(){verified=-120001;}
     long retryDelay(){return Math.max(0,retryAt-SystemClock.elapsedRealtime());}
     String detail(){
-        if(retrying())return "Waiting for Plex. Wave will retry automatically while Music is open.";
+        if(retrying())return "Waiting for Plex. SoYes will retry automatically while Music is open.";
         if(DENIED.equals(status))return "Plex needs permission again. Open Manage Plex to sign in.";
         if(REVIEW.equals(status))return remote?"Check the selected profile and music library in Manage Plex.":"Check the saved server, library and shared folders in Manage Plex.";
         return "";

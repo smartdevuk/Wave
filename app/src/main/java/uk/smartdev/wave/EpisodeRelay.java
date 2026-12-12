@@ -52,7 +52,7 @@ public final class EpisodeRelay implements AutoCloseable {
             server.bind(new InetSocketAddress(local,0),MAX_PEERS);
             server.setSoTimeout(5000);
             url="http://"+local.getHostAddress()+":"+server.getLocalPort()+path;
-            start("Wave episode server",this::accept);
+            start("SoYes episode server",this::accept);
         } catch (IOException | RuntimeException e) {
             dispose(server);
             if (source!=null) dispose(source);
@@ -146,7 +146,7 @@ public final class EpisodeRelay implements AutoCloseable {
                     }
                     peers.add(p);
                 }
-                start("Wave episode reader",p);
+                start("SoYes episode reader",p);
             }
         } catch (IOException ignored) {
             // Normal shutdown closes the listening socket.

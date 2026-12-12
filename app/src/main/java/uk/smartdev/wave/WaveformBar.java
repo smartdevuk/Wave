@@ -12,7 +12,7 @@ import static uk.smartdev.wave.Instruments.*;
 
 /** A full-width timeline with native Android seeking, keyboard and accessibility support. */
 final class WaveformBar extends SeekBar {
-    // A fixed, repeating Wave motif. It conveys progress only, never an estimate of audio levels.
+    // A fixed, repeating SoYes motif. It conveys progress only, never an estimate of audio levels.
     private static final int[] MOTIF={6,10,16,10,22,28,18,34,40,30,20,26,16,10,14,8,
             6,10,18,26,18,12,16,10,6,10,20,14,26,34,24,14};
     private final float dp;
@@ -75,7 +75,7 @@ final class WaveformBar extends SeekBar {
             bars[4*i]=x; bars[4*i+1]=mid-height;
             bars[4*i+2]=x; bars[4*i+3]=mid+height;
         }
-        tint=new LinearGradient(l,0,r,0,0xffad7bff,0xffeed7ff,Shader.TileMode.CLAMP);
+        tint=new LinearGradient(l,0,r,0,0xff1da99a,0xff89ffe9,Shader.TileMode.CLAMP);
     }
     @Override protected synchronized void onDraw(Canvas c){
         float l=getPaddingLeft(),r=getWidth()-getPaddingRight(),h=getHeight();
@@ -90,10 +90,10 @@ final class WaveformBar extends SeekBar {
         c.restoreToCount(s);
         s=c.save();
         c.clipRect(x+2.4f*dp,0,getWidth(),h);
-        pen.setShader(null);pen.setColor(0xff69587f);c.drawLines(bars,pen);
+        pen.setShader(null);pen.setColor(0xff454f63);c.drawLines(bars,pen);
         c.restoreToCount(s);
         pen.setStrokeWidth((focus?3f:2f)*dp);
-        pen.setColor(focus?GREEN:0xfff4eaff);
+        pen.setColor(focus?GREEN:SOFT);
         c.drawLine(x,3*dp,x,h-3*dp,pen);
         if(focus)c.drawCircle(x,h/2,4*dp,pen);
     }

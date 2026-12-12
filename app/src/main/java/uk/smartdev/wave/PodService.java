@@ -72,7 +72,7 @@ public final class PodService extends Service {
                     else if (value==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ||
                             value==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) pausePlayback(true);
                 },main).build();
-        session=new MediaSession(this,"Wave podcast");
+        session=new MediaSession(this,"SoYes podcast");
         session.setPlaybackToLocal(attributes);
         session.setCallback(new MediaSession.Callback() {
             @Override public void onPlay() { perform(PLAY); }
@@ -322,7 +322,7 @@ public final class PodService extends Service {
         PodcastStore.Episode e=model.current;
         Notification.Builder b=new Notification.Builder(this,CHANNEL)
                 .setSmallIcon(R.drawable.ic_wave)
-                .setContentTitle(e==null?"Wave":e.title)
+                .setContentTitle(e==null?"SoYes":e.title)
                 .setContentText(e==null?"Preparing podcast":e.show)
                 .setContentIntent(open())
                 .setDeleteIntent(command(END))

@@ -4,7 +4,7 @@ This offline reference uses the first 100 entries in [Kworb’s worldwide all-ti
 
 Each row of `albums.tsv` contains the artist and album title separated by a tab. The first row has the highest total stream count. The file contains no audio, artwork or listener information.
 
-Wave compares these credits with albums in the local Sonos index. It groups matching editions of the same album and randomly picks up to eight. Tag differences can prevent a match. Matching requires no network calls to chart services.
+SoYes compares these credits with albums in the local Sonos index. It groups matching editions of the same album and randomly picks up to eight. Tag differences can prevent a match. Matching requires no network calls to chart services.
 
 The separate [cover reference](covers.tsv) lists the chart artist, title, thumbnail provider, album ID and HTTPS thumbnail URL. It includes 97 [Deezer](https://www.deezer.com/) and three [Spotify](https://open.spotify.com/) album listings. The app matches the artist and album locally, including edition aliases. For entries that share a chart slot, the exact edition takes priority.
 

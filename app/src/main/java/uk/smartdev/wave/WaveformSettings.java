@@ -27,7 +27,7 @@ final class WaveformSettings {
         String details=(linked?"Music folder linked":"No folder linked")+"  ·  "+
                 (n==0?"No file imported":String.format(Locale.UK,"%,d tracks imported",n));
         new AlertDialog.Builder(a).setTitle("Sonos waveforms")
-            .setMessage("Drag the wave to seek. Wave shows the actual audio shape when it can read the track, including downloaded and relayed episodes. Otherwise it uses a repeating wave to show progress.\n\n"+details)
+            .setMessage("Drag the wave to seek. SoYes shows the actual audio shape when it can read the track, including downloaded and relayed episodes. Otherwise it uses a repeating wave to show progress.\n\n"+details)
             .setPositiveButton("Music folder",(d,i)->link())
             .setNeutralButton("Import file",(d,i)->importFile())
             .setNegativeButton("Done",null).show();
@@ -35,7 +35,7 @@ final class WaveformSettings {
     private void link(){
         boolean linked=!folder(a).isEmpty();
         AlertDialog.Builder prompt=new AlertDialog.Builder(a).setTitle("Music folder")
-            .setMessage("Choose the root of your Sonos music share or a matching copy on this phone. It must have the same subfolders and filenames.\n\nWave reads just the playing track to draw its waveform. A network folder may transfer the whole song. If your share isn’t in Android’s picker, use Import file instead.")
+            .setMessage("Choose the root of your Sonos music share or a matching copy on this phone. It must have the same subfolders and filenames.\n\nSoYes reads just the playing track to draw its waveform. A network folder may transfer the whole song. If your share isn’t in Android’s picker, use Import file instead.")
             .setPositiveButton(linked?"Change folder":"Choose folder",(d,i)->pick(FOLDER))
             .setNegativeButton("Cancel",null);
         if(linked)prompt.setNeutralButton("Unlink",(d,i)->useFolder(null));
@@ -48,7 +48,7 @@ final class WaveformSettings {
             .setNegativeButton("Cancel",null)
             .setNeutralButton("Instructions",(d,i)->{
                 try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/smartdevuk/Wave/blob/main/GUIDE.md#sonos-waveforms")));}
-                catch(android.content.ActivityNotFoundException e){toast("See Sonos waveforms in Wave’s GitHub guide.");}
+                catch(android.content.ActivityNotFoundException e){toast("See Sonos waveforms in SoYes’s GitHub guide.");}
             });
         if(WaveformIndex.count(a)>0){
             new AlertDialog.Builder(a).setTitle("Imported waveforms")

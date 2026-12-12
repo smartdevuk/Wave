@@ -48,12 +48,12 @@ final class LibrarySettings {
         message(forget?"Plex connection removed":selected==null?"Using the Sonos music library":"Using Plex · "+selected.name);
     }
     private void row(LinearLayout body,String name,String detail,boolean active,Runnable action){
-        LinearLayout line=a.row();line.setBackground(a.touch(active?0xff312442:PANEL,active?PURPLE:BORDER,15));
+        LinearLayout line=a.row();line.setBackground(a.touch(active?SELECTED:PANEL,active?MINT:BORDER,15));
         a.pad(line,14,13,13);
-        LinearLayout words=a.col();words.addView(a.label(name,16,active?PASTEL:INK));
+        LinearLayout words=a.col();words.addView(a.label(name,16,active?SOFT:INK));
         a.gap(words,4);words.addView(a.text(detail,13,SUB,"sans-serif"));
         a.flex(line,words,WRAP_CONTENT);a.gap(line,6);
-        a.add(line,new Icon(a,active?"tick":"right",active?GREEN:PURPLE,21),24,24);
+        a.add(line,new Icon(a,active?"tick":"right",active?GREEN:MINT,21),24,24);
         a.button(line,name+(active?", selected":""),v->{dialog.dismiss();action.run();});
         body.addView(line);
     }
@@ -88,7 +88,7 @@ final class LibrarySettings {
             if(!detail.isEmpty())count+=(count.isEmpty()?"":"\n")+detail;
             if(saved.canRenew() && (current==null || !current.needsSignIn()))
                 count+=(count.isEmpty()?"":"\n")+"Automatic renewal on";
-            if(!count.isEmpty())b.addView(a.text(count,13,PASTEL,"sans-serif"));
+            if(!count.isEmpty())b.addView(a.text(count,13,SOFT,"sans-serif"));
         }
         AlertDialog.Builder builder=new AlertDialog.Builder(a).setTitle("Music source")
                 .setView(scroll(b)).setPositiveButton("Done",null);
@@ -118,7 +118,7 @@ final class LibrarySettings {
                     case "Forget server":
                         display(new AlertDialog.Builder(a).setTitle("Forget this Plex server?")
                             .setMessage(saved.remote?"Stop the phone relay and remove this connection and its index? Your Plex account is unchanged.":
-                                    "Remove the saved connection and its library index from Wave. Your playlists and history stay on the phone. Playback continues.")
+                                    "Remove the saved connection and its library index from SoYes. Your playlists and history stay on the phone. Playback continues.")
                             .setPositiveButton("Forget",(drop,j)->use(null,true)).setNegativeButton("Cancel",null));break;
                     default: setup();
                 }
@@ -126,7 +126,7 @@ final class LibrarySettings {
     }
     private void setup(){
         display(new AlertDialog.Builder(a).setTitle("Connect Plex")
-            .setMessage("Sign in once and choose your Plex profile. Wave remembers the server and library, even after a restart. Manual setup is for local servers only.")
+            .setMessage("Sign in once and choose your Plex profile. SoYes remembers the server and library, even after a restart. Manual setup is for local servers only.")
             .setPositiveButton("Sign in",(d,i)->signIn(null)).setNeutralButton("Manual",(d,i)->manual(""))
             .setNegativeButton("Cancel",null));
     }
@@ -169,7 +169,7 @@ final class LibrarySettings {
     }
     private void continueSignIn(PlexLink.Pin pin,PlexConfig previous){
         display(new AlertDialog.Builder(a).setTitle("Sign in with Plex")
-            .setMessage("Finish signing in through Plex in your browser. Return to Wave and tap Continue to choose a profile.")
+            .setMessage("Finish signing in through Plex in your browser. Return to SoYes and tap Continue to choose a profile.")
             .setPositiveButton("Continue",(d,i)->find(pin,previous))
             .setNegativeButton("Cancel",null).setNeutralButton("Reopen",(d,i)->{continueSignIn(pin,previous);browser(pin);}));
     }
@@ -201,7 +201,7 @@ final class LibrarySettings {
         EditText code=input(b,"Plex Home PIN","4 digits","",true);
         code.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(4)});
-        a.gap(b,9);b.addView(a.text("Wave remembers this profile. The PIN isn’t saved.",13,SUB,"sans-serif"));
+        a.gap(b,9);b.addView(a.text("SoYes remembers this profile. The PIN isn’t saved.",13,SUB,"sans-serif"));
         AlertDialog d=display(new AlertDialog.Builder(a).setTitle(profile.name).setView(scroll(b))
                 .setPositiveButton("Continue",null).setNegativeButton("Cancel",null));
         d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -224,7 +224,7 @@ final class LibrarySettings {
                     return;
                 }
                 display(new AlertDialog.Builder(a).setTitle("Waiting for your Plex server")
-                        .setMessage("Wave couldn’t find the saved server. Your existing connection is unchanged.")
+                        .setMessage("SoYes couldn’t find the saved server. Your existing connection is unchanged.")
                         .setPositiveButton("Try again",(d,i)->profile(id,login,profile,previous)).setNegativeButton("Cancel",null));
                 return;
             }
@@ -253,7 +253,7 @@ final class LibrarySettings {
         connect(s.base,s.name,s.machine,client,()->s.token,()->s.renewal,s.remote,s.profileId,s.profileName);
     }
     private EditText input(LinearLayout b,String name,String hint,String value,boolean secret){
-        a.gap(b,12);b.addView(a.label(name,13,PASTEL));
+        a.gap(b,12);b.addView(a.label(name,13,SOFT));
         EditText field=new EditText(a);
         field.setSingleLine();field.setTextColor(INK);field.setHintTextColor(FAINT);field.setHint(hint);
         field.setTextSize(15);field.setContentDescription(name);field.setSaveEnabled(false);
@@ -312,7 +312,7 @@ final class LibrarySettings {
             if(!playable)throw new IOException("Plex didn’t return any usable audio files in the first tracks.");
             String label=profileName+" · "+server+" · "+section.title+String.format(Locale.UK,"\n%,d tracks",sample.total);
             return (Runnable)()->display(new AlertDialog.Builder(a).setTitle("Play from remote Plex?")
-                    .setMessage(label+"\n\nWave buffers music on this phone and sends it to your Sonos rooms. Keep the phone on their Wi-Fi while listening. You can lock the screen.")
+                    .setMessage(label+"\n\nSoYes buffers music on this phone and sends it to your Sonos rooms. Keep the phone on their Wi-Fi while listening. You can lock the screen.")
                     .setPositiveButton("Use Plex",(d,i)->use(next,false)).setNegativeButton("Cancel",null));
         },Runnable::run,()->remote(base,server,machine,client,token,renewal,user,profileName,section));
     }
@@ -331,7 +331,7 @@ final class LibrarySettings {
             String share=edits.containsKey(root)?edits.get(root):
                     saved!=null && saved.machine.equals(machine) && saved.mappings.containsKey(root)?
                     saved.mappings.get(root):PlexPaths.suggest(root,samples);
-            a.gap(b,16);b.addView(a.label("Plex folder",13,PASTEL));a.gap(b,4);
+            a.gap(b,16);b.addView(a.label("Plex folder",13,SOFT));a.gap(b,4);
             b.addView(a.text(root,15,INK,"sans-serif"));
             inputs.put(root,input(b,"Sonos folder","//NAS/Music",share.replace('\\','/'),false));
         }

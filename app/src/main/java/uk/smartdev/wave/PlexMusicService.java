@@ -125,7 +125,7 @@ public final class PlexMusicService extends Service {
         synchronized(START){
             if(active==null){
                 try{c.startForegroundService(new Intent(c,PlexMusicService.class));}
-                catch(RuntimeException denied){throw new IOException("Keep Wave open while starting remote music.");}
+                catch(RuntimeException denied){throw new IOException("Keep SoYes open while starting remote music.");}
                 long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
                 while(active==null){
                     long remaining=deadline-System.nanoTime();
@@ -203,10 +203,10 @@ public final class PlexMusicService extends Service {
                 .setVisibility(Notification.VISIBILITY_PRIVATE).addAction(android.R.drawable.ic_menu_close_clear_cancel,"End relay",stop).build();
         try{
             startForeground(ID,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-            cpu=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Wave:RemoteMusic");
+            cpu=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SoYes:RemoteMusic");
             cpu.setReferenceCounted(false);
             WifiManager manager=getApplicationContext().getSystemService(WifiManager.class);
-            if(manager!=null){wifi=manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"Wave:Music");wifi.acquire();}
+            if(manager!=null){wifi=manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"SoYes:Music");wifi.acquire();}
         }catch(RuntimeException unavailable){finish();return START_NOT_STICKY;}
         started=SystemClock.elapsedRealtime();
         synchronized(START){active=this;START.notifyAll();}

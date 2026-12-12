@@ -15,7 +15,7 @@ import android.widget.Toast;
 /**
  * Lifetime follows one live stream. The foreground activity handles hardware keys
  * directly. Android may also route volume controls to this remote session when
- * Wave is in the background. Wave never requests audio focus for a capture.
+ * SoYes is in the background. SoYes never requests audio focus for a capture.
  */
 final class StreamControls {
     private static final String ENABLED = "auto_mute_media";
@@ -95,7 +95,7 @@ final class StreamControls {
                     applyMute(SystemClock.elapsedRealtime());
                 } else {
                     // A dedicated Unmute press can also unmute a phone the
-                    // user silenced before starting Wave.
+                    // user silenced before starting SoYes.
                     audio.adjustStreamVolume(MUSIC,AudioManager.ADJUST_UNMUTE,0);
                     clearMute();
                 }
@@ -191,7 +191,7 @@ final class StreamControls {
                     } else if (verifyFrom!=0 && now-verifyFrom>=2600) {
                         if (stream.signal<=verifyFrom+500) {
                             releaseMute();
-                            tell(context,"Captured audio went silent. Wave released phone mute for this stream.");
+                            tell(context,"Captured audio went silent. SoYes released phone mute for this stream.");
                         }
                         verifyFrom=0;
                     }
@@ -244,7 +244,7 @@ final class StreamControls {
                     main.post(()->{ if (active()) volumeKey(context,direction); });
                 }
             };
-            media=new MediaSession(context,"Wave Sonos volume");
+            media=new MediaSession(context,"SoYes Sonos volume");
             // Android delivers remote volume events through this callback's
             // handler. Explicitly leave all transport buttons unhandled.
             media.setCallback(new MediaSession.Callback() {

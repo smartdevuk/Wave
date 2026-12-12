@@ -225,7 +225,7 @@ public final class Sonos {
             + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
             + " xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"
             + "<item id=\"R:0/0/0\" parentID=\"R:0/0\" restricted=\"true\">"
-            + "<dc:title>Wave</dc:title><upnp:class>object.item.audioItem.audioBroadcast</upnp:class>"
+            + "<dc:title>SoYes</dc:title><upnp:class>object.item.audioItem.audioBroadcast</upnp:class>"
             + "<desc id=\"cdudn\" nameSpace=\"urn:schemas-rinconnetworks-com:metadata-1-0/\">"
             + "SA_RINCON65031_</desc></item></DIDL-Lite>";
 
@@ -694,7 +694,7 @@ public final class Sonos {
                 if ("R:0/0".equals(source) || optional(tag,"class").contains("audioBroadcast")
                         || optional(inner,"class").contains("audioBroadcast")) {
                     if (resource.startsWith("http://")) resource="x-rincon-mp3radio:"+resource.substring(5);
-                    if (meta.isEmpty()) meta=RADIO_METADATA.replace("<dc:title>Wave</dc:title>",
+                    if (meta.isEmpty()) meta=RADIO_METADATA.replace("<dc:title>SoYes</dc:title>",
                             "<dc:title>"+escaped(title)+"</dc:title>");
                 }
                 String artist=first(optional(tag,"creator"),optional(tag,"artist"),optional(inner,"creator"),optional(inner,"artist"));

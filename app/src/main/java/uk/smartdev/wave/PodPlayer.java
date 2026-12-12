@@ -214,13 +214,13 @@ final class PodPlayer {
             RemotePodService.start(context);
         } else {
             try {
-                // The existing foreground player can advance while Wave is in the
+                // The existing foreground player can advance while SoYes is in the
                 // background, without asking Android to start another service.
                 if (existingService!=null) existingService.begin(g);
                 else context.startForegroundService(new Intent(context,PodService.class)
                         .setAction(PodService.START).putExtra("generation",g));
             } catch (RuntimeException denied) {
-                fail(g,"Open Wave and tap Play again to start phone audio.");
+                fail(g,"Open SoYes and tap Play again to start phone audio.");
                 return;
             }
         }
@@ -426,7 +426,7 @@ final class PodPlayer {
         }
     }
     void startupError(int token) {
-        if (token==generation && !remote) fail(token,"Android could not start playback. Open Wave and retry.");
+        if (token==generation && !remote) fail(token,"Android could not start playback. Open SoYes and retry.");
     }
     void phoneError(PodService s,String message) {
         if (service==s) fail(generation,message);

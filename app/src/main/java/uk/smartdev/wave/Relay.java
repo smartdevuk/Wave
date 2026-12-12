@@ -24,7 +24,7 @@ public final class Relay implements AutoCloseable {
     private static final long SECOND = 1_000_000_000L;
     private static final byte[] OK = ascii("HTTP/1.1 200 OK\r\n"
             + "Content-Type: audio/mpeg\r\nConnection: close\r\nCache-Control: no-store\r\n"
-            + "Accept-Ranges: none\r\nicy-name: Wave\r\nicy-br: 192\r\nicy-pub: 0\r\n\r\n");
+            + "Accept-Ranges: none\r\nicy-name: SoYes\r\nicy-br: 192\r\nicy-pub: 0\r\n\r\n");
     private static final byte[] MISSING = ascii("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     private final ServerSocket server;
     private final InetAddress speaker;
@@ -50,7 +50,7 @@ public final class Relay implements AutoCloseable {
             server.bind(new InetSocketAddress(phone, 0), MAX_PEERS);
             server.setSoTimeout(1000);
             url = "http://" + phone.getHostAddress() + ":" + server.getLocalPort() + path;
-            start("Wave server", this::accept);
+            start("SoYes server", this::accept);
         } catch (IOException | RuntimeException e) {
             dispose(server);
             throw e;
@@ -126,7 +126,7 @@ public final class Relay implements AutoCloseable {
                     allowed = !closed && peers.size() < MAX_PEERS && speaker.equals(socket.getInetAddress());
                     if (allowed) peers.add(peer);
                 }
-                if (allowed) start("Wave listener", peer);
+                if (allowed) start("SoYes listener", peer);
                 else dispose(socket);
             }
         } catch (IOException ignored) {

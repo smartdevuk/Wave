@@ -49,7 +49,7 @@ final class WaveformIndex {
             try(DataInputStream in=new DataInputStream(new BufferedInputStream(source));
                 DataOutputStream out=new DataOutputStream(new BufferedOutputStream(new FileOutputStream(temp)))){
                 if(in.readLong()!=MAGIC || (total=in.readInt())<=0 || total>LIMIT)
-                    throw new IOException("Choose a valid Wave waveform index.");
+                    throw new IOException("Choose a valid SoYes waveform index.");
                 byte[] expected=new byte[32],key=new byte[32],prev=new byte[32],levels=new byte[BINS];
                 in.readFully(expected);
                 out.writeLong(MAGIC);out.writeInt(total);out.write(expected);

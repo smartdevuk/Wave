@@ -3,7 +3,6 @@ package uk.smartdev.wave;
 import android.app.AlertDialog;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -187,31 +186,28 @@ final class SonosScreen {
     private void build() {
         empty=a.col(); empty.setBackground(a.box(PANEL,BORDER,17)); a.pad(empty,20,25,20);
         empty.setGravity(Gravity.CENTER_HORIZONTAL);
-        a.add(empty,new Icon(a,"radio",PURPLE,42),58,58);
+        a.add(empty,new Icon(a,"radio",MINT,42),58,58);
         a.gap(empty,12); empty.addView(a.title("Sonos controls",21)); a.gap(empty,8);
         hint=a.text("",14,SUB,"sans-serif"); hint.setGravity(Gravity.CENTER);
         empty.addView(hint); a.gap(empty,18);
-        TextView open=a.label("Go to speakers",15,PASTEL); open.setGravity(Gravity.CENTER);
-        open.setBackground(a.touch(0xff2b203d,0xff54446b,12));
+        TextView open=a.label("Go to speakers",15,SOFT); open.setGravity(Gravity.CENTER);
+        open.setBackground(a.touch(TILE,TILE_EDGE,12));
         a.button(open,"Go to speakers",v->a.showMixer());
         a.add(empty,open,MATCH_PARENT,48); root.addView(empty);
         card=a.col(); root.addView(card);
         LinearLayout player=a.col();
-        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xff2a1e3d,0xff1d172a,0xff16131f});
-        bg.setCornerRadius(a.dp(19)); bg.setStroke(a.dp(1),0xff524167);
-        player.setBackground(bg); a.pad(player,17,9,6);
+        player.setBackground(SoYesArt.player(a,false)); a.pad(player,17,9,6);
         card.addView(player);
 
         LinearLayout header=a.row();
         roomLine=a.row(); roomLine.setBackground(a.touch(0,0,10));
-        a.add(roomLine,new Icon(a,"group",PURPLE,21),22,24);
+        a.add(roomLine,new Icon(a,"group",MINT,21),22,24);
         a.gap(roomLine,8);
         room=a.title("",a.getResources().getConfiguration().screenWidthDp<350?17:20); a.ellipsise(room);
         LinearLayout.LayoutParams name=a.lp(WRAP_CONTENT,WRAP_CONTENT); name.weight=1;
         roomLine.addView(room,name);
         a.gap(roomLine,4);
-        a.add(roomLine,new Icon(a,"chevron",PURPLE,18),20,24);
+        a.add(roomLine,new Icon(a,"chevron",MINT,18),20,24);
         a.button(roomLine,"Add or remove rooms",v->manageRooms());
         FrameLayout slot=new FrameLayout(a);
         slot.addView(roomLine,new FrameLayout.LayoutParams(WRAP_CONTENT,MATCH_PARENT,Gravity.START));
@@ -228,8 +224,8 @@ final class SonosScreen {
         sourceIcon=(Glyph)frame.getChildAt(0);
         a.add(detail,frame,size,size); a.gap(detail,15);
         LinearLayout meta=a.col();
-        title=a.title("",19); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
-        artist=a.label("",15,PASTEL); a.ellipsise(artist);
+        title=a.title("",21); title.setMaxLines(2); title.setEllipsize(TextUtils.TruncateAt.END);
+        artist=a.label("",15,SOFT); a.ellipsise(artist);
         album=a.text("",13,SUB,"sans-serif"); a.ellipsise(album);
         meta.addView(title); a.pad(artist,0,6,0); meta.addView(artist); a.pad(album,0,4,0); meta.addView(album);
         a.flex(detail,meta,WRAP_CONTENT);
@@ -241,7 +237,7 @@ final class SonosScreen {
         a.add(timeline,scrub,MATCH_PARENT,54);
         scrub.setOnSeekBarChangeListener(new Slider(){
             @Override public void onStartTrackingTouch(SeekBar b){
-                scrubbing=true;dragTrack=currentTrack;elapsed.setTextColor(PURPLE);
+                scrubbing=true;dragTrack=currentTrack;elapsed.setTextColor(MINT);
             }
             @Override public void onStopTrackingTouch(SeekBar b) {
                 scrubbing=false;elapsed.setTextColor(SUB);
@@ -266,9 +262,9 @@ final class SonosScreen {
             t.setMaxLines(1);
             t.setAutoSizeTextTypeUniformWithConfiguration(a.dp(9),a.dp(12),1,android.util.TypedValue.COMPLEX_UNIT_PX);
         }
-        back=new Glyph("previous",PASTEL,26);
-        next=new Glyph("next",PASTEL,26);
-        centre=new Glyph("play",DEEP,29); centre.setBackground(a.touch(PURPLE,0,32));
+        back=new Glyph("previous",SOFT,26);
+        next=new Glyph("next",SOFT,26);
+        centre=new Glyph("play",DEEP,29); centre.setBackground(a.touch(MINT,0,32));
         for(View v:new View[]{back,next}) v.setBackground(a.touch(0,0,28));
         a.button(back,"Previous track",v->skip(false));
         a.button(next,"Next track",v->skip(true));
@@ -283,10 +279,10 @@ final class SonosScreen {
         a.pad(controls,0,8,7); player.addView(controls);
 
         volumeLine=a.row();
-        Icon sound=new Icon(a,"volume",PURPLE,22);
+        Icon sound=new Icon(a,"volume",MINT,22);
         sound.setBackground(a.touch(0,0,20));
         a.button(sound,"Show room mixer",v->manageRooms());
-        volume=new Level(a,false); volumeValue=a.mono("",14,PASTEL);
+        volume=new Level(a,false); volumeValue=a.mono("",14,SOFT);
         volumeValue.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
         a.add(volumeLine,sound,42,48); a.flex(volumeLine,volume,48);
         a.add(volumeLine,volumeValue,32,48);
@@ -308,7 +304,7 @@ final class SonosScreen {
         buildPreview();
         a.gap(card,17);
         LinearLayout heading=a.row(); a.flex(heading,a.title("My Sonos",21),WRAP_CONTENT);
-        TextView mixer=a.label("Room mixer",14,PURPLE);
+        TextView mixer=a.label("Room mixer",14,MINT);
         a.pad(mixer,6,0,0); mixer.setBackground(a.touch(0,0,9));
         a.button(mixer,"Room mixer",v->manageRooms()); a.add(heading,mixer,WRAP_CONTENT,36);
         card.addView(heading); a.gap(card,8);
@@ -324,7 +320,7 @@ final class SonosScreen {
     private View entry(LinearLayout menu,String type,String txt,Runnable tap) {
         LinearLayout line=a.row(); line.setMinimumHeight(a.dp(56));
         a.pad(line,16,9,9); line.setBackground(a.touch(0,0,15));
-        a.add(line,new Glyph(type,PURPLE,22),24,24); a.gap(line,13);
+        a.add(line,new Glyph(type,MINT,22),24,24); a.gap(line,13);
         TextView label=a.label(txt,16,INK); a.ellipsise(label); a.flex(line,label,WRAP_CONTENT);
         Icon more=new Icon(a,"chevron",FAINT,18); more.setRotation(-90);
         a.add(line,more,20,24); a.button(line,txt,v->tap.run());
@@ -334,9 +330,10 @@ final class SonosScreen {
     }
 
     private FrameLayout artFrame(int size) {
-        FrameLayout f=new FrameLayout(a);
-        f.setBackground(a.box(0xff382a4d,0xff57406e,size>=80?13:8)); f.setClipToOutline(true);
-        f.addView(new Glyph("record",PURPLE,size*3/5),new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
+        int radius=size>=80?13:8;
+        FrameLayout f=new SoYesArt.Cover(a,radius);
+        f.setBackground(a.box(TILE,TILE_EDGE,radius));
+        f.addView(new Glyph("record",MINT,size*3/5),new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
         ImageView image=new ImageView(a); image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         f.addView(image,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT));
         return f;
@@ -380,9 +377,9 @@ final class SonosScreen {
         String badge=changing?"WAIT":capture?"LIVE":now==null?(error.isEmpty()?"READING":"OFFLINE"):
                 playing()?"PLAYING":now.state.startsWith("PAUSED")?"PAUSED":
                 now.state.equals("TRANSITIONING")?"STARTING":"IDLE";
-        int colour=running?GREEN:PASTEL;
+        int colour=running?GREEN:SOFT;
         state.setText(badge); state.setTextColor(colour); statusDot.set("dot",colour);
-        status.setBackground(a.box(running?0xff193339:0xff38294c,running?0xff305250:0xff544168,20));
+        status.setBackground(a.box(running?SELECTED:TILE,running?SELECTED_EDGE:TILE_EDGE,20));
         String name=now==null?"":now.title;
         String by=now==null?"":now.artist;
         String extra=now==null?"":now.album;
@@ -391,11 +388,11 @@ final class SonosScreen {
         Entry remote=loaded && !capture && podcast==null && !tv() && error.isEmpty()?
                 MusicHistory.original(now.trackUri):null;
         String fallback="";
-        sourceIcon.set(capture || endedStream?"wave":podcast!=null?"podcast":tv()?"tv":radio()?"tuner":"record",PURPLE);
+        sourceIcon.set(capture || endedStream?"wave":podcast!=null?"podcast":tv()?"tv":radio()?"tuner":"record",MINT);
         if (endedStream) {
             name="Stream ended"; by="Start on Stream tab"; extra=""; url="";
         } else if (capture) {
-            name="Phone audio"; by="Wave"; extra="Live stream"; url="";
+            name="Phone audio"; by="SoYes"; extra="Live stream"; url="";
         } else if (podcast!=null && podcast.current!=null) {
             PodcastStore.Episode episode=podcast.current;
             name=episode.title; by=episode.show;
@@ -498,7 +495,7 @@ final class SonosScreen {
         if(!connected())return;
         LinearLayout panel=a.col();
         a.pad(panel,10,6,0);
-        roomHint=a.label("",14,PASTEL);
+        roomHint=a.label("",14,SOFT);
         a.pad(roomHint,16,4,12);panel.addView(roomHint);
         roomPanel=a.col();
         ScrollView scroll=new ScrollView(a);
@@ -525,7 +522,7 @@ final class SonosScreen {
             list.sort((first,second)->Integer.compare(priority(first),priority(second)));
             if(house.size(house.selected)>1){
                 LinearLayout group=a.col();
-                group.setBackground(a.box(0xff2f2341,0,15));
+                group.setBackground(a.box(0xff113633,0,15));
                 roomFaders.add(a.new Fader(group,null));
                 roomPanel.addView(group);a.gap(roomPanel,4);
             }
@@ -546,7 +543,10 @@ final class SonosScreen {
         LinearLayout header=a.row();
         boolean compact=a.getResources().getConfiguration().screenWidthDp<390;
         LinearLayout info=compact?a.col():a.row();
-        info.addView(a.title("Queue",compact?19:21));a.gap(info,compact?2:10);
+        if(!compact && a.getResources().getConfiguration().screenWidthDp>=405){
+            a.add(info,new Icon(a,"queue",MINT,20),21,23);a.gap(info,7);
+        }
+        info.addView(a.title("Queue",compact?19:21));a.gap(info,compact?2:7);
         queuePosition=a.label("",compact?12:13,SUB);a.ellipsise(queuePosition);
         info.addView(queuePosition);
         a.button(info,"Queue",v->browse(Collection.QUEUE));
@@ -554,17 +554,17 @@ final class SonosScreen {
 
         shuffleControl=a.row();shuffleControl.setGravity(Gravity.CENTER);
         shuffleControl.setMinimumWidth(a.dp(compact?116:129));
-        shuffleIcon=new Glyph("shuffle",PURPLE,18);
+        shuffleIcon=new Glyph("shuffle",MINT,18);
         a.add(shuffleControl,shuffleIcon,20,22);a.gap(shuffleControl,5);
-        shuffleLabel=a.label("Shuffle queue",compact?12:13,PASTEL);
+        shuffleLabel=a.label("Shuffle queue",compact?12:13,SOFT);
         shuffleControl.addView(shuffleLabel);
         a.pad(shuffleControl,compact?8:11,0,0);
         a.button(shuffleControl,"Shuffle queue",v->toggleShuffle());
         a.add(header,shuffleControl,WRAP_CONTENT,40);a.gap(header,compact?10:15);
 
         LinearLayout all=a.row();
-        all.addView(a.label("View all",14,PURPLE));a.gap(all,3);
-        Icon arrow=new Icon(a,"chevron",PURPLE,17);arrow.setRotation(-90);
+        all.addView(a.label("View all",14,MINT));a.gap(all,3);
+        Icon arrow=new Icon(a,"chevron",MINT,17);arrow.setRotation(-90);
         a.add(all,arrow,18,23);
         a.button(all,"View full queue",v->browse(Collection.QUEUE));
         a.add(header,all,WRAP_CONTENT,44);
@@ -587,9 +587,9 @@ final class SonosScreen {
         boolean known=now.queueMode!=null;
         boolean on=known && now.queueMode.shuffled();
         shuffleControl.setSelected(on);
-        shuffleControl.setBackground(a.touch(on?PURPLE:0xff2a2039,on?0:0xff4e3b67,13));
-        shuffleIcon.set("shuffle",on?DEEP:PURPLE);
-        shuffleLabel.setTextColor(on?DEEP:PASTEL);
+        shuffleControl.setBackground(a.touch(on?MINT:TILE,on?0:TILE_EDGE,13));
+        shuffleIcon.set("shuffle",on?DEEP:MINT);
+        shuffleLabel.setTextColor(on?DEEP:SOFT);
         shuffleLabel.setText(!known?"Check shuffle":on?"Shuffle on":"Shuffle queue");
         String action=known?(on?"Turn off queue shuffle":"Shuffle entire queue"):"Read queue shuffle setting";
         shuffleControl.setContentDescription(action);
@@ -672,8 +672,8 @@ final class SonosScreen {
             boolean active=item.index==current;
             if(neighbours.getChildCount()>0)a.divider(neighbours);
             LinearLayout row=a.row();a.pad(row,10,7,7);
-            row.setBackground(a.touch(active?0xff2b203c:0,0,14));
-            if(active)a.add(row,new Icon(a,"wave",PURPLE,20),27,27);
+            row.setBackground(a.touch(active?SELECTED:0,active?SELECTED_EDGE:0,12));
+            if(active)a.add(row,new Icon(a,"wave",MINT,20),27,27);
             else {
                 TextView index=a.mono(String.valueOf(item.index),item.index>=1000?10:12,FAINT);
                 index.setGravity(Gravity.CENTER);
@@ -688,7 +688,7 @@ final class SonosScreen {
             LinearLayout copy=a.col();
             String title=remote==null?item.title:remote.title;
             String subtitle=remote==null?item.subtitle:remote.artist;
-            TextView name=a.label(title,15,active?PASTEL:INK);a.ellipsise(name);copy.addView(name);
+            TextView name=a.label(title,15,active?MINT:INK);a.ellipsise(name);copy.addView(name);
             if(!subtitle.isEmpty()){
                 a.gap(copy,3);
                 TextView sub=a.text(subtitle,13,SUB,"sans-serif");a.ellipsise(sub);copy.addView(sub);
@@ -696,7 +696,7 @@ final class SonosScreen {
             a.flex(row,copy,WRAP_CONTENT);
             if(active){
                 a.gap(row,6);
-                row.addView(a.label("Now",12,PURPLE));
+                row.addView(a.label("Now",12,MINT));
             }else a.add(row,new Icon(a,"play",SUB,15),29,27);
             // Queue neighbours are in saved order, even when the next track is random.
             String desc=active?"Restart ":"Play queue track "+item.index+", ";
@@ -737,7 +737,7 @@ final class SonosScreen {
         Entry remote=MusicHistory.original(item.uri);
         String stable=remote==null?item.uri:remote.uri;
         if(!MusicHistory.library(stable)){
-            toast("Only music library tracks can be added to a Wave playlist.");
+            toast("Only music library tracks can be added to a SoYes playlist.");
             return;
         }
         if(!MusicHistory.belongs(MusicHistory.scope(a),stable)){
@@ -952,14 +952,14 @@ final class SonosScreen {
     private void queuePager(LinearLayout body,QueuePage page){
         int from=page.items.get(0).index, to=from+page.items.size()-1;
         LinearLayout bar=a.row();a.pad(bar,12,0,0);
-        Icon prev=new Icon(a,"chevron",PURPLE,20),next=new Icon(a,"chevron",PURPLE,20);
+        Icon prev=new Icon(a,"chevron",MINT,20),next=new Icon(a,"chevron",MINT,20);
         prev.setRotation(90);next.setRotation(-90);
         a.button(prev,"Previous queue page",v->browse(Collection.QUEUE,Math.max(1,from-QUEUE_PAGE)));
         a.button(next,"Next queue page",v->browse(Collection.QUEUE,to+1));
         enable(prev,from>1);enable(next,to<page.total);
         a.add(bar,prev,43,44);
-        TextView range=a.label(from+"–"+to+" of "+page.total,14,PASTEL);
-        range.setGravity(Gravity.CENTER);range.setBackground(a.touch(0xff30263f,0,12));
+        TextView range=a.label(from+"–"+to+" of "+page.total,14,SOFT);
+        range.setGravity(Gravity.CENTER);range.setBackground(a.touch(TILE,0,12));
         a.button(range,"Jump to queue position",v->jumpToQueuePage(from,page.total));
         a.flex(bar,range,40);a.add(bar,next,43,44);
         body.addView(bar);
@@ -1043,7 +1043,7 @@ final class SonosScreen {
             a.ellipsise(name); a.ellipsise(subtitle); a.pad(subtitle,0,4,0);
             copy.addView(name);copy.addView(subtitle);a.flex(line,copy,WRAP_CONTENT);
             if(options) {
-                more=new Glyph("more",PASTEL,22); more.setBackground(a.touch(0,0,24));
+                more=new Glyph("more",SOFT,22); more.setBackground(a.touch(0,0,24));
                 a.add(line,more,48,48);
             } else more=null;
         }
@@ -1091,7 +1091,7 @@ final class SonosScreen {
                 .setNegativeButton("Back",(d,i)->browse(Collection.FAVOURITES));
         if (item.musicId.isEmpty() && (failed || item.uri.isEmpty() && !item.podcast)) {
             String message=failed?"Sonos couldn’t play this favourite.":"Sonos saved this as a shortcut.";
-            showSheet(b.setMessage(message+" If it’s a podcast, Wave can look up episodes by show title.")
+            showSheet(b.setMessage(message+" If it’s a podcast, SoYes can look up episodes by show title.")
                     .setPositiveButton("Find episodes",(d,i)->openEpisodes(r,item)));
             return;
         }
@@ -1204,9 +1204,9 @@ final class SonosScreen {
                 if (bar) {
                     a.gap(panel,12);
                     LinearLayout line=a.row(); line.setGravity(Gravity.CENTER);
-                    line.setBackground(a.touch(0xff34294a,0xff57446c,12));
-                    a.add(line,new Glyph("tv",PURPLE,21),24,24); a.gap(line,9);
-                    line.addView(a.label("Switch to TV",15,PASTEL));
+                    line.setBackground(a.touch(TILE,TILE_EDGE,12));
+                    a.add(line,new Glyph("tv",MINT,21),24,24); a.gap(line,9);
+                    line.addView(a.label("Switch to TV",15,SOFT));
                     a.button(line,"Switch "+r.name+" to TV audio",v->switchToTV(r));
                     a.add(panel,line,MATCH_PARENT,48);
                 }
@@ -1258,7 +1258,7 @@ final class SonosScreen {
     private String signed(int n) {return n>0?"+"+n:String.valueOf(n);}
     private void tone(LinearLayout panel,Room r,String key,int value) {
         LinearLayout line=a.row(); a.flex(line,a.label(key,16,INK),WRAP_CONTENT);
-        TextView number=a.mono(signed(value),14,PASTEL); line.addView(number);
+        TextView number=a.mono(signed(value),14,SOFT); line.addView(number);
         a.pad(line,1,7,0); panel.addView(line);
         Level bar=new Level(a,false); bar.setMax(20); bar.setProgress(value+10);
         bar.setContentDescription(key+", "+signed(value));

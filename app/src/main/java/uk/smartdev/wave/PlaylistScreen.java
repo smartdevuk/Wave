@@ -99,11 +99,11 @@ final class PlaylistScreen {
         copy.addView(a.label(summary(page.tracks),14,SUB));
         LinearLayout room=a.row();
         room.setMinimumHeight(a.dp(40)); room.setBackground(a.touch(0,0,12));
-        a.add(room,new Icon(a,"cast",PURPLE,17),18,21); a.gap(room,6);
-        roomLabel=a.label("",14,PASTEL); a.ellipsise(roomLabel); refresh();
+        a.add(room,new Icon(a,"cast",MINT,17),18,21); a.gap(room,6);
+        roomLabel=a.label("",14,SOFT); a.ellipsise(roomLabel); refresh();
         LinearLayout.LayoutParams roomWidth=a.lp(WRAP_CONTENT,WRAP_CONTENT);roomWidth.weight=1;
         room.addView(roomLabel,roomWidth); a.gap(room,4);
-        a.add(room,new Icon(a,"chevron",PURPLE,16),17,20);
+        a.add(room,new Icon(a,"chevron",MINT,16),17,20);
         a.button(room,"Choose playback room",v->a.choose());
         a.add(copy,room,WRAP_CONTENT,WRAP_CONTENT);
         a.flex(info,copy,WRAP_CONTENT);root.addView(info); a.gap(root,16);
@@ -195,7 +195,7 @@ final class PlaylistScreen {
     private void pager(int count) {
         LinearLayout nav=a.row();
         View back=icon(nav,"left","Previous page",()->go(first-PAGE));
-        TextView span=a.label((first+1)+"–"+Math.min(first+PAGE,count)+" of "+count,14,PASTEL);
+        TextView span=a.label((first+1)+"–"+Math.min(first+PAGE,count)+" of "+count,14,SOFT);
         span.setGravity(Gravity.CENTER);span.setBackground(a.touch(0,0,12));
         a.button(span,"Jump to track",v->askPosition("Go to track",count,0,index->{reveal=index;go(index);}));
         a.flex(nav,span,44);
@@ -260,7 +260,7 @@ final class PlaylistScreen {
                     if(i==0)host.browse();
                     if(i==1)rename(list);
                     if(i==2)show(new AlertDialog.Builder(a).setTitle("Delete playlist?")
-                            .setMessage("Delete “"+list.name+"” from Wave? Your music files and Sonos queue will stay as they are.")
+                            .setMessage("Delete “"+list.name+"” from SoYes? Your music files and Sonos queue will stay as they are.")
                             .setNegativeButton("Cancel",null)
                             .setPositiveButton("Delete",(d,n)->safely(()->{
                                 lists.delete(id);id=null;host.changed();host.back();
@@ -320,8 +320,8 @@ final class PlaylistScreen {
 
     private LinearLayout action(String symbol,String title,String hint,boolean primary,Runnable fn) {
         LinearLayout line=a.row();line.setMinimumHeight(a.dp(48));line.setGravity(Gravity.CENTER);
-        line.setBackground(a.touch(primary?PURPLE:0xff2e2341,primary?0:BORDER,12));
-        int color=primary?DEEP:PASTEL;
+        line.setBackground(a.touch(primary?MINT:TILE,primary?0:BORDER,12));
+        int color=primary?DEEP:SOFT;
         a.add(line,new Glyph(symbol,color,19),21,22);a.gap(line,6);
         line.addView(a.label(title,15,color));
         a.button(line,hint,v->fn.run());
@@ -329,7 +329,7 @@ final class PlaylistScreen {
     }
 
     private View icon(LinearLayout row,String symbol,String label,Runnable fn) {
-        Icon icon=new Glyph(symbol,PASTEL,22);icon.setBackground(a.touch(0,0,22));
+        Icon icon=new Glyph(symbol,SOFT,22);icon.setBackground(a.touch(0,0,22));
         a.add(row,icon,46,46);a.button(icon,label,v->fn.run());
         return icon;
     }
@@ -363,7 +363,11 @@ final class PlaylistScreen {
             if (entries.size()==4)break;
         }
         if(entries.size()<4)return tile(a,entries.isEmpty()?null:entries.get(0),sizeDp);
-        LinearLayout grid=a.col();grid.setBackground(a.box(PANEL,0,Math.max(7,sizeDp/8)));grid.setClipToOutline(true);
+        int radius=Math.max(7,sizeDp/8);
+        FrameLayout group=new SoYesArt.Cover(a,radius);
+        group.setBackground(a.box(PANEL,0,radius));
+        LinearLayout grid=a.col();
+        group.addView(grid,MATCH_PARENT,MATCH_PARENT);
         for (int i=0;i<4;i+=2) {
             LinearLayout row=a.row();
             for(int j=0;j<2;j++) {
@@ -372,13 +376,14 @@ final class PlaylistScreen {
             }
             grid.addView(row,new LinearLayout.LayoutParams(MATCH_PARENT,0,1f));
         }
-        return grid;
+        return group;
     }
     private static FrameLayout tile(MainActivity a,Entry item,int sizeDp) {
-        FrameLayout box=new FrameLayout(a);
+        int radius=Math.max(6,sizeDp/7);
+        FrameLayout box=new SoYesArt.Cover(a,radius);
         box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        box.setBackground(a.box(0xff28203f,0,Math.max(6,sizeDp/7)));box.setClipToOutline(true);
-        box.addView(item==null?new Icon(a,"plus",PURPLE,24):new MusicScreen.Sleeve(a,item),MATCH_PARENT,MATCH_PARENT);
+        box.setBackground(a.box(TILE,0,radius));
+        box.addView(item==null?new Icon(a,"plus",MINT,24):new MusicScreen.Sleeve(a,item),MATCH_PARENT,MATCH_PARENT);
         if (item!=null) {
             ImageView image=new ImageView(a);
             image.setScaleType(ImageView.ScaleType.CENTER_CROP);

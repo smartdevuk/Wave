@@ -24,8 +24,8 @@ final class PlexBuffer implements Closeable {
     private boolean closed;
 
     // A skip can start while the preceding track is still downloading.
-    private final ScheduledThreadPoolExecutor foreground=worker("Wave song",2);
-    private final ScheduledThreadPoolExecutor background=worker("Wave next song",1);
+    private final ScheduledThreadPoolExecutor foreground=worker("SoYes song",2);
+    private final ScheduledThreadPoolExecutor background=worker("SoYes next song",1);
     private static ScheduledThreadPoolExecutor worker(String name,int count){
         ScheduledThreadPoolExecutor executor=new ScheduledThreadPoolExecutor(count,r->{
             Thread t=new Thread(r,name);t.setDaemon(true);return t;

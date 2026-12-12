@@ -52,7 +52,7 @@ final class PlexRelay implements AutoCloseable {
             server.bind(new InetSocketAddress(local,0),MAX_PEERS);
             server.setSoTimeout(5000);
             origin="http://"+local.getHostAddress()+":"+server.getLocalPort();
-            daemon("Wave music server",this::accept).start();
+            daemon("SoYes music server",this::accept).start();
         } catch(IOException | RuntimeException failure) {
             dispose(server);
             throw failure;
@@ -149,7 +149,7 @@ final class PlexRelay implements AutoCloseable {
 
     private final class Peer implements Runnable {
         final Socket socket;
-        final Thread thread=daemon("Wave music reader",this);
+        final Thread thread=daemon("SoYes music reader",this);
         volatile long progress=System.nanoTime();
         Peer(Socket socket){this.socket=socket;}
         void stop(){dispose(socket);thread.interrupt();}

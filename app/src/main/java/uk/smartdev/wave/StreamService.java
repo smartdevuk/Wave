@@ -122,11 +122,11 @@ public final class StreamService extends Service {
                     .addMatchingUsage(AudioAttributes.USAGE_GAME)
                     .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
                     .build();
-            cpu=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"Wave:playback");
+            cpu=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"SoYes:playback");
             cpu.acquire();
             WifiManager m=getApplicationContext().getSystemService(WifiManager.class);
             if (m!=null) {
-                wifi=m.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"Wave:stream");
+                wifi=m.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"SoYes:stream");
                 wifi.acquire();
             }
             final Session s=new Session(r,address);
@@ -135,7 +135,7 @@ public final class StreamService extends Service {
             controls=new StreamControls(this,s,this::updateNotification);
             controls.start();
             WaveTile.update(this);
-            new Thread(()->capture(s,mix),"Wave audio").start();
+            new Thread(()->capture(s,mix),"SoYes audio").start();
         } catch (RuntimeException e) {
             finishStream("Android could not start sharing. Allow audio access and approve a new session.");
         }
@@ -177,9 +177,9 @@ public final class StreamService extends Service {
         String detail=session==null?"Sharing phone audio over Wi-Fi":
                 (level==null?"Sonos":("Sonos "+level+"%"))+(muted?"  ·  Phone muted":"  ·  Phone sound on");
         Notification.Builder item=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_wave)
-                .setContentTitle("Wave  ·  "+name).setContentText(detail)
+                .setContentTitle("SoYes  ·  "+name).setContentText(detail)
                 .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
-                .setCategory(Notification.CATEGORY_SERVICE).setColor(0xffc3a5ff);
+                .setCategory(Notification.CATEGORY_SERVICE).setColor(0xff42f5cf);
         if (Build.VERSION.SDK_INT>=31)
             item.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         if (session==null) return item.build();

@@ -12,8 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
-    <application android:label="Wave" android:icon="@drawable/ic_launcher"
-        android:theme="@style/WaveTheme" android:allowBackup="false"
+    <application android:label="SoYes" android:icon="@drawable/ic_launcher"
+        android:theme="@style/SoYesTheme" android:allowBackup="false"
         android:usesCleartextTraffic="true" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
@@ -29,7 +29,7 @@
         <service android:name=".PodService" android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
         <service android:name=".WaveTile" android:exported="true"
-            android:icon="@drawable/ic_wave" android:label="Wave"
+            android:icon="@drawable/ic_wave" android:label="SoYes"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE"/>

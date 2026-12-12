@@ -431,7 +431,7 @@ final class MusicScreen {
     void options(Entry item,Entry album,int number) {
         boolean from=album!=null && album.playable && "album".equals(album.kind);
         List<String> menu=new ArrayList<>();
-        menu.add("playlist".equals(item.kind)?"Copy to Wave playlist":"Add to playlist");
+        menu.add("playlist".equals(item.kind)?"Copy to SoYes playlist":"Add to playlist");
         if(item.playable) {menu.add(from?"Play track":"Play now");menu.add("Add to queue");}
         if(from)menu.add("Play album from here");
         if(album!=null && "playlist".equals(album.kind) && !item.folder)menu.add("Play playlist from here");
@@ -454,13 +454,13 @@ final class MusicScreen {
         TextView t=a.label(text,sz,color); a.ellipsise(t); return t;
     }
     Icon button(LinearLayout parent,String type,String label,Runnable action) {
-        Icon icon=new Glyph(type,PASTEL,22);
+        Icon icon=new Glyph(type,SOFT,22);
         icon.setBackground(a.touch(0,0,22)); a.button(icon,label,v->action.run()); a.add(parent,icon,44,44);
         return icon;
     }
     TextView action(String label,boolean primary,Runnable fn) {
-        TextView t=a.label(label,15,primary?DEEP:PASTEL); t.setMinimumHeight(a.dp(46));
-        t.setGravity(Gravity.CENTER); t.setBackground(a.touch(primary?PURPLE:0xff2e2341,primary?0:BORDER,12));
+        TextView t=a.label(label,15,primary?DEEP:SOFT); t.setMinimumHeight(a.dp(46));
+        t.setGravity(Gravity.CENTER); t.setBackground(a.touch(primary?MINT:TILE,primary?0:BORDER,12));
         a.button(t,label,v->fn.run()); return t;
     }
     void tip(String s) {
@@ -477,7 +477,7 @@ final class MusicScreen {
         TextView title=a.title(p==null?"Music":p.parent==null?p.title:kind(p.parent),p==null?24:21);
         a.ellipsise(title); a.flex(top,title,WRAP_CONTENT);
         if(p==null && usingPlex()){
-            sourceLabel=line("",13,PASTEL);
+            sourceLabel=line("",13,SOFT);
             sourceLabel.setMaxWidth(a.dp(Math.max(120,contentWidth-141)));
             sourceLabel.setGravity(Gravity.CENTER_VERTICAL);
             a.button(sourceLabel,"Plex music source",v->a.librarySettings());
@@ -503,22 +503,22 @@ final class MusicScreen {
     }
     void route() {
         LinearLayout bar=a.row();
-        LinearLayout pick=a.row(); pick.setBackground(a.touch(0xff251d33,BORDER,20));
+        LinearLayout pick=a.row(); pick.setBackground(a.touch(TILE,BORDER,20));
         a.pad(pick,12,0,0);
-        a.add(pick,new Icon(a,"cast",PURPLE,17),18,20); a.gap(pick,7);
-        roomName=line(a.destinationName(),14,PASTEL);
+        a.add(pick,new Icon(a,"cast",MINT,17),18,20); a.gap(pick,7);
+        roomName=line(a.destinationName(),14,SOFT);
         roomName.setMaxWidth(a.dp(Math.max(70,contentWidth-194))); pick.addView(roomName);
-        a.gap(pick,5); a.add(pick,new Icon(a,"chevron",PURPLE,15),16,16);
+        a.gap(pick,5); a.add(pick,new Icon(a,"chevron",MINT,15),16,16);
         a.button(pick,"Choose room or group",v->a.choose());
         a.add(bar,pick,WRAP_CONTENT,41); a.flex(bar,new Space(a),1);
         LinearLayout now=a.row(); now.setBackground(a.touch(0,0,15));
-        a.add(now,new Icon(a,"wave",PURPLE,18),21,22); a.gap(now,5);
-        now.addView(line("Now playing",14,PURPLE)); a.button(now,"Now playing",v->a.showSonos());
+        a.add(now,new Icon(a,"wave",MINT,18),21,22); a.gap(now,5);
+        now.addView(line("Now playing",14,MINT)); a.button(now,"Now playing",v->a.showSonos());
         a.add(bar,now,WRAP_CONTENT,42); root.addView(bar); a.gap(root,13);
     }
     private void aboutPicks(){
         AlertDialog.Builder info=new AlertDialog.Builder(a).setTitle("Album picks")
-                .setMessage("Wave shuffles up to eight albums from your selected library that match Kworb’s worldwide Spotify top 100 from 12 December 2026. Alternate editions count once.\n\nWave uses your library artwork when available. Built-in thumbnails from Deezer and Spotify fill gaps even when online artwork is off.")
+                .setMessage("SoYes shuffles up to eight albums from your selected library that match Kworb’s worldwide Spotify top 100 from 12 December 2026. Alternate editions count once.\n\nSoYes uses your library artwork when available. Built-in thumbnails from Deezer and Spotify fill gaps even when online artwork is off.")
                 .setPositiveButton("Done",null)
                 .setNeutralButton("Artwork",(d,i)->a.albumArtwork());
         if(catalogue!=null && picks!=null && !picks.isEmpty())
@@ -545,7 +545,7 @@ final class MusicScreen {
         albumShelf.removeAllViews();
         LinearLayout heading=a.row();
         a.flex(heading,a.title("Album picks",20),WRAP_CONTENT);
-        TextView artLink=a.label("Global top 100",12,PASTEL);
+        TextView artLink=a.label("Global top 100",12,SOFT);
         a.button(artLink,"About album picks",v->aboutPicks());
         a.add(heading,artLink,WRAP_CONTENT,44);
         if (picks!=null && picks.size()>1) button(heading,"shuffle","Show other albums",this::shuffle);
@@ -554,7 +554,7 @@ final class MusicScreen {
             LibraryIndex.State state=index.state();
             boolean retrying=usingPlex() && config.retrying() && !state.albumsComplete;
             String hint=retrying?"Album picks will update when Plex reconnects.":
-                state.albumsComplete?(state.albums==0?"No indexed albums yet. Check the selected library and refresh Wave.":"No albums from this top 100 in your library. Browse your collection below."):
+                state.albumsComplete?(state.albums==0?"No indexed albums yet. Check the selected library and refresh SoYes.":"No albums from this top 100 in your library. Browse your collection below."):
                 state.busy || state.error.isEmpty()?"Finding albums in your library…":"Couldn’t finish indexing. Tap to retry.";
             TextView message=a.text(hint,14,SUB,"sans-serif");
             a.pad(message,0,6,8);albumShelf.addView(message);
@@ -590,7 +590,7 @@ final class MusicScreen {
             int which=i;
             LinearLayout row=a.row(); a.pad(row,15,9,9); row.setMinimumHeight(a.dp(54));
             row.setBackground(a.touch(0,0,14));
-            a.add(row,new Glyph(icons[i],PURPLE,22),23,24); a.gap(row,14);
+            a.add(row,new Glyph(icons[i],MINT,22),23,24); a.gap(row,14);
             TextView name=a.label(categoryName(i),16,INK); a.flex(row,name,WRAP_CONTENT);
             if(i==1){albumCount=line(albums>0?Integer.toString(albums):"",13,SUB);row.addView(albumCount);a.gap(row,9);}
             a.add(row,new Glyph("right",SUB,17),18,21);
@@ -600,7 +600,7 @@ final class MusicScreen {
     private void progress() {
         LinearLayout bar=a.row(); bar.setGravity(Gravity.CENTER);
         ProgressBar wait=new ProgressBar(a);
-        wait.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(PURPLE));
+        wait.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(MINT));
         a.add(bar,wait,23,23); a.gap(bar,10);
         bar.addView(line("Reading library…",14,SUB)); a.add(root,bar,MATCH_PARENT,90);
     }
@@ -658,7 +658,7 @@ final class MusicScreen {
         TextView name=a.title(e.title,21); name.setMaxLines(3); name.setEllipsize(TextUtils.TruncateAt.END);
         title.addView(name);
         if (!e.artist.isEmpty() && !e.artist.equals(e.title)) {
-            a.gap(title,5);title.addView(line(e.artist,15,PASTEL));
+            a.gap(title,5);title.addView(line(e.artist,15,SOFT));
         }
         a.flex(info,title,WRAP_CONTENT); root.addView(info); a.gap(root,14);
         if(hub.canSave(e)) {
@@ -683,7 +683,7 @@ final class MusicScreen {
         int end=p.offset+p.results.items.size(), total=p.results.total;
         LinearLayout row=a.row();
         Icon prev=button(row,"left","Previous page",()->page(p,p.previous.isEmpty()?p.offset-PAGE:p.previous.peek()));
-        TextView range=a.label((p.offset+1)+"–"+end+" of "+total,14,PASTEL);
+        TextView range=a.label((p.offset+1)+"–"+end+" of "+total,14,SOFT);
         range.setMaxLines(1); range.setEllipsize(TextUtils.TruncateAt.END);
         range.setGravity(Gravity.CENTER); range.setBackground(a.touch(0,0,14));
         a.button(range,range.getText()+". Jump to item",v->jump(p,total));
@@ -746,7 +746,7 @@ final class MusicScreen {
             n.setGravity(Gravity.CENTER); a.add(select,n,27,28);
         } else if (!entry.art.isEmpty() || !entry.folder || entry.kind.equals("playlist") || entry.kind.equals("album")) {
             a.add(select,new Cover(entry),43,43);
-        } else a.add(select,new Glyph(entry.kind,PURPLE,23),27,29);
+        } else a.add(select,new Glyph(entry.kind,MINT,23),27,29);
         a.gap(select,11);
         LinearLayout words=a.col();
         TextView title=a.label(entry.title,15,INK);
@@ -838,7 +838,7 @@ final class MusicScreen {
         Cover(Entry item) {
             super(a);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            setBackground(a.box(0xff292137,0,11));
+            setBackground(a.box(TILE,0,11));
             addView(new Sleeve(a,item),MATCH_PARENT,MATCH_PARENT);
             if (!item.art.isEmpty() || "album".equals(item.kind) || "track".equals(item.kind)) {
                 ImageView actual=new ImageView(a); actual.setScaleType(ImageView.ScaleType.CENTER_CROP);

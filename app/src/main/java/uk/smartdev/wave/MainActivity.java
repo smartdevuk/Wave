@@ -101,7 +101,7 @@ public final class MainActivity extends Activity {
     TextView label(String s,float size,int c) { return text(s,size,c,"sans-serif-medium"); }
     TextView title(String s,float sz) {
         TextView t=text(s,sz,INK,"sans-serif");
-        t.setTypeface(Typeface.DEFAULT_BOLD); t.setLetterSpacing(-.015f);
+        t.setTypeface(SoYesArt.display(this)); t.setLetterSpacing(-.035f);
         return t;
     }
     TextView mono(String s,float sz,int c) { return text(s,sz,c,"monospace"); }
@@ -113,7 +113,7 @@ public final class MainActivity extends Activity {
         return d;
     }
     Drawable touch(int light,int border,int radius) {
-        return new RippleDrawable(ColorStateList.valueOf(0x337e55cc),box(light,border,radius),box(Color.WHITE,0,radius));
+        return new RippleDrawable(ColorStateList.valueOf(0x3242f5cf),box(light,border,radius),box(Color.WHITE,0,radius));
     }
     void button(View v,String desc,View.OnClickListener action) {
         v.setContentDescription(desc);
@@ -122,7 +122,7 @@ public final class MainActivity extends Activity {
         v.setOnClickListener(action);
     }
     void divider(LinearLayout l) {
-        View v=new View(this); v.setBackgroundColor(0xff342b42);
+        View v=new View(this); v.setBackgroundColor(0xff293540);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(MATCH_PARENT,Math.max(1,dp(.65f)));
         p.leftMargin=p.rightMargin=dp(16); l.addView(v,p);
     }
@@ -136,7 +136,7 @@ public final class MainActivity extends Activity {
         compact=getResources().getConfiguration().screenHeightDp<820;
         if (saved!=null) awaitingId=saved.getString("request","");
         if (Build.VERSION.SDK_INT>=30) getWindow().setDecorFitsSystemWindows(false);
-        LinearLayout shell=col();
+        LinearLayout shell=col(); shell.setBackgroundColor(DARK);
         scroll=new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
@@ -166,12 +166,13 @@ public final class MainActivity extends Activity {
         add(page,note,MATCH_PARENT,WRAP_CONTENT);
         gap(page,compact?12:16);
         LinearLayout heading=row();
+        add(heading,new Icon(this,"group",MINT,20),21,24); gap(heading,7);
         flex(heading,title("Rooms",21),WRAP_CONTENT);
-        roomCount=mono("",12,PASTEL);
+        roomCount=mono("",12,SOFT);
         ellipsise(roomCount); roomCount.setMaxWidth(dp(152)); heading.addView(roomCount);
         gap(heading,8);
-        Icon bookmark=new Icon(this,"preset",PURPLE,21);
-        bookmark.setBackground(touch(0xff241d31,BORDER,11));
+        Icon bookmark=new Icon(this,"preset",MINT,21);
+        bookmark.setBackground(touch(TILE,BORDER,11));
         button(bookmark,"Save or restore room presets",v->presets.open());
         add(heading,bookmark,40,38);
         page.addView(heading);
@@ -187,19 +188,23 @@ public final class MainActivity extends Activity {
     private void header() {
         LinearLayout h=row();
         ImageView logo=new ImageView(this); logo.setImageResource(R.drawable.ic_wave);
-        add(h,logo,30,30); gap(h,10);
-        TextView word=mono("WAVE",21,INK);
-        word.setTypeface(Typeface.MONOSPACE,Typeface.BOLD);
-        word.setLetterSpacing(.095f); flex(h,word,WRAP_CONTENT);
+        logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        add(h,logo,35,35); gap(h,5);
+        TextView word=title("",27);
+        SpannableString name=new SpannableString("SoYes");
+        name.setSpan(new android.text.style.ForegroundColorSpan(MINT),2,5,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        word.setText(name); word.setLetterSpacing(-.055f); word.setMaxLines(1);
+        word.setAutoSizeTextTypeUniformWithConfiguration(15,27,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        flex(h,word,46);
         LinearLayout timing=row();
         timing.setGravity(Gravity.CENTER);
         timing.setMinimumWidth(dp(46)); timing.setBackground(touch(0,0,22));
-        timerIcon=new Icon(this,"timer",PASTEL,22);
+        timerIcon=new Icon(this,"timer",SOFT,22);
         add(timing,timerIcon,26,24);
         countdown=mono("",11,GREEN); timing.addView(countdown);
         button(timing,"Sleep timer",v->sleep.dialog(tab));
         add(h,timing,WRAP_CONTENT,48);
-        refresh=new Icon(this,"refresh",PASTEL,22);
+        refresh=new Icon(this,"refresh",SOFT,22);
         refresh.setBackground(touch(0,0,23));
         button(refresh,"Refresh speakers",v->{
             if (house.busy.isEmpty()) {
@@ -209,7 +214,7 @@ public final class MainActivity extends Activity {
             }
         });
         add(h,refresh,46,48);
-        Icon prefs=new Icon(this,"settings",PASTEL,23);
+        Icon prefs=new Icon(this,"settings",SOFT,23);
         prefs.setBackground(touch(0,0,23));
         button(prefs,"Settings and help",v->settings());
         add(h,prefs,46,48);
@@ -218,10 +223,7 @@ public final class MainActivity extends Activity {
     }
     private void hero() {
         LinearLayout card=col();
-        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{0xff2a1e3d,0xff1d172a,0xff16131f});
-        bg.setCornerRadius(dp(19)); bg.setStroke(dp(1),0xff524167);
-        card.setBackground(bg); pad(card,18,compact?14:18,compact?14:17);
+        card.setBackground(SoYesArt.player(this,true)); pad(card,18,compact?14:18,compact?14:17);
         LinearLayout line=row();
         flex(line,title("Phone audio",23),WRAP_CONTENT);
         status=row(); pad(status,10,6,6);
@@ -230,28 +232,30 @@ public final class MainActivity extends Activity {
         button(signalIcon,"Connection quality",v->connection());
         statusDot=new Icon(this,"dot",SUB,8);
         add(status,statusDot,9,10); gap(status,6);
-        state=mono("",11,PASTEL);
+        state=mono("",11,SOFT);
         state.setLetterSpacing(.035f); status.addView(state);
         line.addView(status); card.addView(line);
         destination=row();
         destination.setMinimumHeight(dp(43));
-        add(destination,new Icon(this,"cast",PURPLE,17),18,22); gap(destination,8);
-        target=label("",15,PASTEL); ellipsise(target);
+        add(destination,new Icon(this,"cast",MINT,17),18,22); gap(destination,8);
+        target=label("",15,SOFT); ellipsise(target);
         LinearLayout.LayoutParams dest=lp(0,WRAP_CONTENT); dest.width=WRAP_CONTENT; dest.weight=1;
         destination.addView(target,dest);
         gap(destination,5);
-        arrow=new Icon(this,"chevron",PURPLE,16);
+        arrow=new Icon(this,"chevron",MINT,16);
         add(destination,arrow,18,22);
         destination.setBackground(touch(0,0,9));
         button(destination,"Choose destination",v->choose());
         LinearLayout outputs=row();
-        flex(outputs,destination,WRAP_CONTENT);
+        FrameLayout destinationSlot=new FrameLayout(this);
+        destinationSlot.addView(destination,new FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.START));
+        flex(outputs,destinationSlot,WRAP_CONTENT);
         phoneToggle=row();
         phoneToggle.setMinimumHeight(dp(39)); phoneToggle.setGravity(Gravity.CENTER);
-        phoneToggle.setBackground(touch(0xff342944,0xff504063,12)); pad(phoneToggle,10,0,0);
-        phoneIcon=new Icon(this,"volume",PASTEL,16);
+        phoneToggle.setBackground(touch(0xe6111a24,TILE_EDGE,12)); pad(phoneToggle,10,0,0);
+        phoneIcon=new Icon(this,"volume",SOFT,16);
         add(phoneToggle,phoneIcon,17,22); gap(phoneToggle,6);
-        phoneText=label("Mute phone",13,PASTEL); phoneToggle.addView(phoneText);
+        phoneText=label("Mute phone",13,SOFT); phoneToggle.addView(phoneText);
         button(phoneToggle,"Mute phone",v->{
             StreamControls.togglePhoneMute(this);
             readMuteAfter=0;
@@ -272,7 +276,7 @@ public final class MainActivity extends Activity {
         LinearLayout stats=row();
         TextView format=mono("MP3  ·  192 kbps",12,SUB); ellipsise(format);
         flex(stats,format,WRAP_CONTENT);
-        clock=mono("00:00:00",12,PASTEL); stats.addView(clock);
+        clock=mono("00:00:00",12,SOFT); stats.addView(clock);
         card.addView(stats);
         gap(card,compact?13:18);
         action=row(); action.setMinimumHeight(dp(51));
@@ -349,11 +353,11 @@ public final class MainActivity extends Activity {
         if (!lastState.equals(kind)) {
             lastState=kind;
             boolean live="Live".equals(kind);
-            int colour=live?GREEN:PASTEL;
+            int colour=live?GREEN:SOFT;
             state.setText(kind.toUpperCase(Locale.UK)); state.setTextColor(colour);
-            status.setBackground(box(live?0xff193339:0xff38294c,live?0xff305250:0xff544168,20));
+            status.setBackground(box(live?SELECTED:TILE,live?SELECTED_EDGE:TILE_EDGE,20));
             statusDot.set("dot",colour);
-            clock.setTextColor(live?GREEN:PASTEL);
+            clock.setTextColor(live?GREEN:SOFT);
             monitor.invalidate();
         }
         String name=house.leader()==null?(running?s.room.name:"Choose a room"):house.label(house.selected);
@@ -365,7 +369,7 @@ public final class MainActivity extends Activity {
         if (!lastAction.equals(next) || action.isEnabled()!=enabled) {
             lastAction=next;
             action.setEnabled(enabled); action.setAlpha(enabled?1f:.50f);
-            action.setBackground(touch(PURPLE,0,12));
+            action.setBackground(touch(MINT,0,12));
             actionIcon.set(running?"stop":"play",DEEP);
             actionText.setText(next); action.setContentDescription(next);
         }
@@ -376,7 +380,7 @@ public final class MainActivity extends Activity {
             if (now>=readMuteAfter) {
                 boolean muted=StreamControls.phoneMuted(this);
                 String label=muted?"Unmute phone":"Mute phone";
-                phoneIcon.set(muted?"muted":"volume",muted?GREEN:PASTEL);
+                phoneIcon.set(muted?"muted":"volume",muted?GREEN:SOFT);
                 if(!TextUtils.equals(phoneText.getText(),label)) phoneText.setText(label);
                 phoneToggle.setContentDescription(label);
                 readMuteAfter=now+500;
@@ -387,7 +391,7 @@ public final class MainActivity extends Activity {
         if (bars>0)signalIcon.set("signal"+bars,bars==1?0xffffc278:GREEN);
         String remaining=sleep.remaining(tab);
         if(!TextUtils.equals(countdown.getText(),remaining))countdown.setText(remaining);
-        timerIcon.set("timer",remaining.isEmpty()?PASTEL:GREEN);
+        timerIcon.set("timer",remaining.isEmpty()?SOFT:GREEN);
         long elapsed=running?Math.max(0,now-s.started):0;
         String time=timer(elapsed);
         if (!time.equals(lastClock)) { lastClock=time; clock.setText(time); }
@@ -405,8 +409,8 @@ public final class MainActivity extends Activity {
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setBackground(box(PANEL,BORDER,17));
         pad(card,19,24,17);
-        Icon symbol=new Icon(this,"radio",PURPLE,37);
-        symbol.setBackground(box(0xff2b213d,0xff48365f,32)); add(card,symbol,62,62);
+        Icon symbol=new Icon(this,"radio",MINT,37);
+        symbol.setBackground(box(TILE,TILE_EDGE,32)); add(card,symbol,62,62);
         gap(card,16);
         TextView t=title(loading?"Searching your Wi-Fi":"Find your speakers",18);
         t.setGravity(Gravity.CENTER); card.addView(t);
@@ -417,14 +421,14 @@ public final class MainActivity extends Activity {
         sub.setGravity(Gravity.CENTER); sub.setLineSpacing(dp(3),1); card.addView(sub);
         gap(card,17);
         if (!loading) {
-            TextView again=label("Search again",15,PASTEL);
-            again.setGravity(Gravity.CENTER); again.setBackground(touch(0xff2c223e,0xff54446b,12));
+            TextView again=label("Search again",15,SOFT);
+            again.setGravity(Gravity.CENTER); again.setBackground(touch(TILE,TILE_EDGE,12));
             button(again,"Search again",v->house.scan(null)); add(card,again,MATCH_PARENT,47);
         } else {
             ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
             progress.setIndeterminate(true); add(card,progress,MATCH_PARENT,18);
         }
-        TextView enter=label("Enter speaker IP",14,PURPLE);
+        TextView enter=label("Enter speaker IP",14,MINT);
         enter.setGravity(Gravity.CENTER);
         enter.setBackground(touch(0,0,10));
         button(enter,"Enter speaker IP",v->manual());
@@ -433,13 +437,13 @@ public final class MainActivity extends Activity {
     }
     private void mixer() {
         LinearLayout group=col();
-        group.setBackground(box(PANEL,BORDER,17));
+        group.setBackground(box(PANEL,SELECTED_EDGE,17));
         pad(group,1,2,2);
         String leader=house.selected;
         int count=house.size(leader);
         if (count>1) {
             LinearLayout header=col();
-            header.setBackground(box(0xff261d35,0,16));
+            header.setBackground(box(0xff113633,0,16));
             add(group,header,MATCH_PARENT,WRAP_CONTENT);
             faders.add(new Fader(header,null));
         }
@@ -473,19 +477,19 @@ public final class MainActivity extends Activity {
             String title=master?"Group volume":r.name;
             LinearLayout content=col(); content.setPadding(dp(15),dp(master?10:6),dp(11),dp(3));
             LinearLayout top=row(); top.setMinimumHeight(dp(master?33:43));
-            Icon icon=new Icon(MainActivity.this,master?"volume":"speaker",selected?PURPLE:SUB,master?22:20);
+            Icon icon=new Icon(MainActivity.this,master?"volume":"speaker",selected?MINT:SUB,master?22:20);
             if (!master) {
                 mute=icon;
                 icon.setBackground(touch(0,0,20));
                 button(icon,"Mute "+r.name,v->house.toggleMute(key));
                 LinearLayout.LayoutParams p=lp(42,43);p.leftMargin=-dp(9);top.addView(icon,p);
             } else { add(top,icon,23,24); gap(top,10); }
-            TextView name=label(title,16,master?PASTEL:INK); ellipsise(name);
+            TextView name=label(title,16,master?SOFT:INK); ellipsise(name);
             flex(top,name,WRAP_CONTENT);
             if (primary) {
-                TextView lead=label("Main",12,PASTEL);
+                TextView lead=label("Main",12,MINT);
                 lead.setGravity(Gravity.CENTER); pad(lead,10,5,5);
-                lead.setBackground(touch(0xff352847,0xff4f3b6b,9));
+                lead.setBackground(touch(SELECTED,SELECTED_EDGE,8));
                 button(lead,"Choose main room",v->choose());
                 top.addView(lead); gap(top,6);
                 button(top,"Main room, "+r.name+". Choose destination",v->choose());
@@ -494,8 +498,8 @@ public final class MainActivity extends Activity {
                     TextView linked=label("Grouped",12,SUB); top.addView(linked); gap(top,5);
                 }
                 FrameLayout slot=new FrameLayout(MainActivity.this);
-                Icon toggle=new Icon(MainActivity.this,selected?"tick":"plus",selected?DEEP:PASTEL,18);
-                toggle.setBackground(box(selected?PURPLE:0xff272031,selected?0:0xff554766,16));
+                Icon toggle=new Icon(MainActivity.this,selected?"tick":"plus",selected?DEEP:SOFT,18);
+                toggle.setBackground(box(selected?MINT:TILE,selected?0:TILE_EDGE,8));
                 slot.addView(toggle,new FrameLayout.LayoutParams(dp(27),dp(27),Gravity.CENTER));
                 add(top,slot,43,44);
                 button(top,(selected?"Remove ":"Add ")+r.name+(selected?" from":" to")+" group",v->toggle(r.id));
@@ -503,10 +507,10 @@ public final class MainActivity extends Activity {
             } else gap(top,4);
             add(content,top,MATCH_PARENT,WRAP_CONTENT);
             LinearLayout lower=row();
-            bar=new Level(MainActivity.this,master);
+            bar=new Level(MainActivity.this,master); bar.linked=selected;
             bar.setContentDescription(master?title:title+" volume");
             flex(lower,bar,40); gap(lower,5);
-            value=mono("–",14,master?PASTEL:INK); value.setGravity(Gravity.CENTER);
+            value=mono("–",14,master?SOFT:INK); value.setGravity(Gravity.CENTER);
             add(lower,value,43,WRAP_CONTENT);
             bar.setOnSeekBarChangeListener(this);
             content.addView(lower); parent.addView(content);
@@ -514,7 +518,7 @@ public final class MainActivity extends Activity {
         void update() {
             if(mute!=null) {
                 boolean quiet=Integer.valueOf(1).equals(house.levels.get(House.MUTE+key));
-                mute.set(quiet?"muted":"volume",quiet?0xffffb69c:PURPLE);
+                mute.set(quiet?"muted":"volume",quiet?0xffffb69c:bar.linked?MINT:SUB);
                 Room room=house.find(key);
                 if(room!=null) mute.setContentDescription((quiet?"Unmute ":"Mute ")+room.name);
             }
@@ -577,7 +581,7 @@ public final class MainActivity extends Activity {
         ip.setSingleLine(); ip.setFilters(new InputFilter[]{new InputFilter.LengthFilter(15)});
         LinearLayout body=col(); pad(body,24,6,4); body.addView(ip);
         AlertDialog d=new AlertDialog.Builder(this).setTitle("Speaker IP address")
-                .setMessage("Enter the IPv4 address of one Sonos speaker. Wave will look up the other rooms.")
+                .setMessage("Enter the IPv4 address of one Sonos speaker. SoYes will look up the other rooms.")
                 .setView(body).setNegativeButton("Cancel",null).setPositiveButton("Find rooms",null).show();
         d.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{
             String entered=ip.getText().toString().trim();
@@ -589,13 +593,13 @@ public final class MainActivity extends Activity {
 
     private void bottomBar(LinearLayout shell) {
         View line=new View(this);line.setBackgroundColor(BORDER);shell.addView(line,MATCH_PARENT,Math.max(1,dp(.65f)));
-        LinearLayout nav=row();nav.setBackgroundColor(0xff16121f);pad(nav,8,5,5);
+        LinearLayout nav=row();nav.setBackgroundColor(0xff111923);pad(nav,8,6,6);
         String[] names={"Stream","Sonos","Podcasts","Music"};
         String[] icons={"wave","group","podcast","music"};
         for(int i=0;i<panels.length;i++){
             final int index=i;
             LinearLayout item=col();tabs[i]=item;
-            item.setGravity(Gravity.CENTER);item.setMinimumHeight(dp(52));
+            item.setGravity(Gravity.CENTER);item.setMinimumHeight(dp(54));
             tabIcons[i]=new Icon(this,icons[i],SUB,23);
             add(item,tabIcons[i],44,25);gap(item,3);
             tabLabels[i]=label(names[i],12,SUB);tabLabels[i].setGravity(Gravity.CENTER);ellipsise(tabLabels[i]);item.addView(tabLabels[i]);
@@ -662,9 +666,9 @@ public final class MainActivity extends Activity {
             boolean selected=i==tab;
             panels[i].setVisibility(selected?View.VISIBLE:View.GONE);
             tabs[i].setSelected(selected);
-            tabs[i].setBackground(touch(selected?0xff2b203c:0,0,14));
-            tabIcons[i].set(tabIcons[i].symbol,selected?PURPLE:FAINT);
-            tabLabels[i].setTextColor(selected?PASTEL:SUB);
+            tabs[i].setBackground(touch(selected?SELECTED:0,selected?SELECTED_EDGE:0,12));
+            tabIcons[i].set(tabIcons[i].symbol,selected?MINT:FAINT);
+            tabLabels[i].setTextColor(selected?MINT:SUB);
         }
         if(tab==1 && sonos==null)sonos=new SonosScreen(this,panels[1]);
         if(tab==2 && podcasts==null)podcasts=new PodcastScreen(this,panels[2]);
@@ -791,14 +795,14 @@ public final class MainActivity extends Activity {
     void albumArtwork(){
         boolean on=Artwork.onlineEnabled(house.prefs);
         new AlertDialog.Builder(this).setTitle("Online album artwork")
-            .setMessage("Wave uses artwork from your selected library first. The top 100 includes backup covers that work offline.\n\nFor other missing covers on screen, Wave can send artist and album names to MusicBrainz and fetch images from the Cover Art Archive. If a built-in cover is unavailable, Wave can request it from Deezer or Spotify by image ID.\n\nImages are cached on this phone. Your music files stay unchanged.")
+            .setMessage("SoYes uses artwork from your selected library first. The top 100 includes backup covers that work offline.\n\nFor other missing covers on screen, SoYes can send artist and album names to MusicBrainz and fetch images from the Cover Art Archive. If a built-in cover is unavailable, SoYes can request it from Deezer or Spotify by image ID.\n\nImages are cached on this phone. Your music files stay unchanged.")
             .setPositiveButton(on?"Turn off":"Turn on",(d,i)->{
                 house.prefs.edit().putBoolean(Artwork.ONLINE,!on).apply();
                 Artwork.refresh(this,true);
             }).setNegativeButton("Cancel",null).show();
     }
     private void settings() {
-        String[] menu={"Enter speaker IP","Connection details","Using Wave","Audio permissions","About Wave","Play test chime",
+        String[] menu={"Enter speaker IP","Connection details","Using SoYes","Audio permissions","About SoYes","Play test chime",
             "Auto-mute phone   ·   "+(StreamControls.autoMute(this)?"On":"Off"),
             "Visualiser   ·   "+(monitor.spectrum?"Spectrum":"Waveform"), "Add Quick Settings tile",
             "Online album artwork   ·   "+(Artwork.onlineEnabled(house.prefs)?"On":"Off"),
@@ -810,7 +814,7 @@ public final class MainActivity extends Activity {
                 case 6:
                     boolean enabled=StreamControls.autoMute(this);
                     new AlertDialog.Builder(this).setTitle("Auto-mute phone")
-                        .setMessage("Mute phone media after sound reaches Sonos. Wave restores the previous setting when streaming ends. If your phone also silences the captured audio, leave this off.")
+                        .setMessage("Mute phone media after sound reaches Sonos. SoYes restores the previous setting when streaming ends. If your phone also silences the captured audio, leave this off.")
                         .setPositiveButton(enabled?"Turn off":"Turn on",(a,i)->StreamControls.autoMute(this,!enabled))
                         .setNegativeButton("Cancel",null).show();break;
                 case 7:
@@ -821,10 +825,10 @@ public final class MainActivity extends Activity {
                 case 9: albumArtwork();break;
                 case 10: new WaveformSettings(this).show();break;
                 case 11: librarySettings();break;
-                case 2: info("Using Wave","Tap the room below Phone audio to choose a group. Tap the bookmark by Rooms for presets and the speaker icon for mute. Tap the graph to switch visualiser.\n\nTap + to group another room with Main. Tap a tick to remove it. Changes also apply in Sonos and stay in place after streaming stops. Stereo pairs and surrounds stay together.\n\nStart streaming replaces the group's current source. Open your music or podcast app and press play. Allow a few seconds for buffering. The phone may play locally too. Tap Mute phone to silence phone media separately. On some devices this may also silence capture.\n\nIf the waveform stays flat, try another audio app. Apps can prevent Android from sharing their audio."); break;
+                case 2: info("Using SoYes","Tap the room below Phone audio to choose a group. Tap the bookmark by Rooms for presets and the speaker icon for mute. Tap the graph to switch visualiser.\n\nTap + to group another room with Main. Tap a tick to remove it. Changes also apply in Sonos and stay in place after streaming stops. Stereo pairs and surrounds stay together.\n\nStart streaming replaces the group's current source. Open your music or podcast app and press play. Allow a few seconds for buffering. The phone may play locally too. Tap Mute phone to silence phone media separately. On some devices this may also silence capture.\n\nIf the waveform stays flat, try another audio app. Apps can prevent Android from sharing their audio."); break;
                 case 3:
                     new AlertDialog.Builder(this).setTitle("Audio permissions")
-                            .setMessage("Android requires audio access and sharing approval. Wave only reads eligible media playback. It never opens the microphone, captures screen images or saves audio.\n\nAllow notifications for a Stop button while other apps are open.")
+                            .setMessage("Android requires audio access and sharing approval. SoYes only reads eligible media playback. It never opens the microphone, captures screen images or saves audio.\n\nAllow notifications for a Stop button while other apps are open.")
                             .setPositiveButton("App settings",(a,i)->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))))
                             .setNegativeButton("Done",null).show();
                     break;
@@ -839,8 +843,8 @@ public final class MainActivity extends Activity {
                     }
                     break;
                 case 4:
-                    new AlertDialog.Builder(this).setTitle("Wave 2.10.0")
-                            .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nWave is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
+                    new AlertDialog.Builder(this).setTitle("SoYes 3.0.0")
+                            .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nSoYes is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();
                     break;
@@ -862,10 +866,10 @@ public final class MainActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33){
             try {
                 getSystemService(android.app.StatusBarManager.class).requestAddTileService(
-                        new ComponentName(this,WaveTile.class),"Wave",android.graphics.drawable.Icon.createWithResource(this,R.drawable.ic_wave),
+                        new ComponentName(this,WaveTile.class),"SoYes",android.graphics.drawable.Icon.createWithResource(this,R.drawable.ic_wave),
                         getMainExecutor(),result->{
                             if(result==android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED)
-                                Toast.makeText(this,"Wave is already in Quick Settings",Toast.LENGTH_SHORT).show();
+                                Toast.makeText(this,"SoYes is already in Quick Settings",Toast.LENGTH_SHORT).show();
                             else if(result!=android.app.StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED)tileHelp();
                         });return;
             } catch (RuntimeException ignored){}
@@ -873,11 +877,11 @@ public final class MainActivity extends Activity {
         tileHelp();
     }
     private void tileHelp(){
-        info("Quick Settings","Open Quick Settings, tap Edit and add Wave. Tap the tile to start sharing with your selected room. Android asks for approval each time. Tap again to stop.");
+        info("Quick Settings","Open Quick Settings, tap Edit and add SoYes. Tap the tile to start sharing with your selected room. Android asks for approval each time. Tap again to stop.");
     }
     private void licences() {
         StringBuilder b=new StringBuilder();
-        for (String filename:new String[]{"Jump3r.txt","LGPL-2.1.txt"}) {
+        for (String filename:new String[]{"Jump3r.txt","LGPL-2.1.txt","SpaceGrotesk-OFL.txt"}) {
             try (Scanner sc=new Scanner(getAssets().open("licenses/"+filename),"UTF-8")) {
                 while(sc.hasNextLine()) b.append(sc.nextLine()).append('\n');
             } catch(Exception e) { b.append("See the third-party folder in the source archive."); }
@@ -893,7 +897,7 @@ public final class MainActivity extends Activity {
         awaitingId=room.id;
         if (house.prefs.getBoolean("explained",false)) { permissions(); return; }
         new AlertDialog.Builder(this).setTitle("Share phone audio?")
-                .setMessage("This replaces playback on "+house.label(room.id)+".\n\nAndroid asks for microphone and screen sharing permissions. Wave reads media audio only. It never opens the microphone or captures screen images.\n\nAllow sharing of the entire screen if prompted, then play music or a podcast. Some apps block audio capture.")
+                .setMessage("This replaces playback on "+house.label(room.id)+".\n\nAndroid asks for microphone and screen sharing permissions. SoYes reads media audio only. It never opens the microphone or captures screen images.\n\nAllow sharing of the entire screen if prompted, then play music or a podcast. Some apps block audio capture.")
                 .setNegativeButton("Cancel",null)
                 .setPositiveButton("Continue",(d,i)->{house.prefs.edit().putBoolean("explained",true).apply(); permissions();})
                 .show();
@@ -950,7 +954,7 @@ public final class MainActivity extends Activity {
             main.postDelayed(()->{starting=false; if (visible) audio();},1800);
         } catch (RuntimeException e) {
             starting=false;
-            StreamService.lastMessage="Could not start sharing. Keep Wave open during approval.";
+            StreamService.lastMessage="Could not start sharing. Keep SoYes open during approval.";
         }
     }
 }

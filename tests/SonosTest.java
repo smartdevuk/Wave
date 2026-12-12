@@ -157,7 +157,7 @@ public final class SonosTest {
         String audio = "//192.168.88.1:52354/token.mp3?a=1&b=2";
         String uri = "x-rincon-mp3radio:" + audio;
         expect(AV, "SetAVTransportURI", "", "<CurrentURI>" + xml(uri) + "</CurrentURI>",
-                "&lt;dc:title&gt;Wave&lt;/dc:title&gt;", "object.item.audioItem.audioBroadcast");
+                "&lt;dc:title&gt;SoYes&lt;/dc:title&gt;", "object.item.audioItem.audioBroadcast");
         expect(AV, "Play", "", "<Speed>1</Speed>");
         Sonos.play(SEED, "http:" + audio);
         expect(AV, "GetMediaInfo", "<CurrentURI>" + xml(uri) + "</CurrentURI>");

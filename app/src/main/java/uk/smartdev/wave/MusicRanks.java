@@ -79,7 +79,7 @@ final class MusicRanks {
             String name=i==0?"Most played":"UK hits";
             TextView t=a.label(name,narrow?15:17,active?INK:FAINT);
             t.setMaxLines(1);t.setGravity(Gravity.CENTER);
-            t.setBackground(a.touch(active?0xff302340:0,active?0xff49365e:0,11));
+            t.setBackground(a.touch(active?SELECTED:0,active?SELECTED_EDGE:0,11));
             final boolean hits=i==1;
             a.button(t,name,v->{
                 if(chart==hits)return;
@@ -94,15 +94,15 @@ final class MusicRanks {
         }
         a.flex(row,new Space(a),1);
         LinearLayout picker=a.row();
-        TextView label=screen.line(chart?HitCharts.PERIODS[period]:WINDOWS[window],narrow?12:13,PURPLE);
-        picker.addView(label);a.gap(picker,3);a.add(picker,new Icon(a,"chevron",PURPLE,16),16,21);
+        TextView label=screen.line(chart?HitCharts.PERIODS[period]:WINDOWS[window],narrow?12:13,MINT);
+        picker.addView(label);a.gap(picker,3);a.add(picker,new Icon(a,"chevron",MINT,16),16,21);
         a.button(picker,"Choose ranking period",v->choose());
         a.add(row,picker,WRAP_CONTENT,43);
         area.addView(row);a.gap(area,8);
         if(chart){
             if(loading && (matches==null || matches.isEmpty())){
                 LinearLayout loadingRow=panel();LinearLayout line=a.row();a.pad(line,13,8,8);
-                status=a.label(notice,13,PASTEL);a.flex(line,status,WRAP_CONTENT);
+                status=a.label(notice,13,SOFT);a.flex(line,status,WRAP_CONTENT);
                 link(line,"Cancel",()->{cancel();render();});
                 loadingRow.addView(line);area.addView(loadingRow);return;
             }
@@ -125,7 +125,7 @@ final class MusicRanks {
                 status=a.label(notice,12,SUB);a.pad(status,5,0,9);area.addView(status);
             }
             if(note.contains("Saved chart from")){
-                TextView cached=a.label(note.substring(note.indexOf("Saved chart from")),12,PASTEL);
+                TextView cached=a.label(note.substring(note.indexOf("Saved chart from")),12,SOFT);
                 a.pad(cached,5,0,8);area.addView(cached);
             }
             rows(matches,Collections.emptyMap());
@@ -133,7 +133,7 @@ final class MusicRanks {
             historyRev=history.version();
             List<MusicHistory.Hit> hits=history.top(DAYS[window],LIMIT);
             if(hits.isEmpty()){
-                empty(history.enabled()?"Your top tracks will appear as you listen to library music in Wave.":"Listening history is off on this phone.","History",this::settings);
+                empty(history.enabled()?"Your top tracks will appear as you listen to library music in SoYes.":"Listening history is off on this phone.","History",this::settings);
                 return;
             }
             List<Entry> tracks=new ArrayList<>();Map<String,Integer> values=new HashMap<>();
@@ -149,7 +149,7 @@ final class MusicRanks {
         link(line,action,click);card.addView(line);area.addView(card);
     }
     private void link(LinearLayout row,String text,Runnable action){
-        TextView v=a.label(text,13,PURPLE);a.pad(v,5,0,0);v.setGravity(Gravity.CENTER);
+        TextView v=a.label(text,13,MINT);a.pad(v,5,0,0);v.setGravity(Gravity.CENTER);
         v.setBackground(a.touch(0,0,10));a.button(v,text,k->action.run());
         a.add(row,v,WRAP_CONTENT,42);
     }
@@ -178,7 +178,7 @@ final class MusicRanks {
     private void settings(){
         boolean on=history.enabled();
         screen.dialog(new AlertDialog.Builder(a).setTitle("Listening history")
-                .setMessage("Wave counts a play after 30 seconds or halfway through a shorter track. It follows the most recent library queue started in Wave, including while the phone is locked. Turning off history leaves playback and the Android media controls available.\n\nHistory stays on this phone. Remote Plex profiles have their own play counts.")
+                .setMessage("SoYes counts a play after 30 seconds or halfway through a shorter track. It follows the most recent library queue started in SoYes, including while the phone is locked. Turning off history leaves playback and the Android media controls available.\n\nHistory stays on this phone. Remote Plex profiles have their own play counts.")
                 .setPositiveButton(on?"Turn off":"Turn on",(d,i)->{history.enabled(!on);render();})
                 .setNegativeButton("Close",null).setNeutralButton("Clear history",(d,i)->
                         screen.dialog(new AlertDialog.Builder(a).setTitle("Clear listening history?")
@@ -187,7 +187,7 @@ final class MusicRanks {
     }
     private void about(){
         screen.dialog(new AlertDialog.Builder(a).setTitle("How UK hits work")
-            .setMessage("Decades use a track’s first UK Top 10 appearance, from 1952 to 3 December 2026. Wave ranks hits using peak position and weeks in the Top 10. This is a Wave score, independent of sales. Data adapted from Wikipedia contributors under CC BY-SA 4.0.\n\nUK now uses Apple Music’s UK Top 100. Its one-year and five-year options filter that chart by release date.\n\nWave compares titles and artists on this phone. Your library stays private. Some editions or credits may differ. The index stays on this phone and resumes after interruption. Results can change while indexing. Refresh matches rebuilds the index from the selected library.")
+            .setMessage("Decades use a track’s first UK Top 10 appearance, from 1952 to 3 December 2026. SoYes ranks hits using peak position and weeks in the Top 10. This is a SoYes score, independent of sales. Data adapted from Wikipedia contributors under CC BY-SA 4.0.\n\nUK now uses Apple Music’s UK Top 100. Its one-year and five-year options filter that chart by release date.\n\nSoYes compares titles and artists on this phone. Your library stays private. Some editions or credits may differ. The index stays on this phone and resumes after interruption. Results can change while indexing. Refresh matches rebuilds the index from the selected library.")
             .setNegativeButton("Close",null).setNeutralButton("Sources",(d,i)->sources())
             .setPositiveButton("Refresh matches",(d,i)->load(true)));
     }
@@ -195,7 +195,7 @@ final class MusicRanks {
         StringBuilder text=new StringBuilder("Current chart\n"+HitCharts.FEED+"\n\n");
         try(BufferedReader reader=new BufferedReader(new InputStreamReader(a.getAssets().open("charts/SOURCES.md"),StandardCharsets.UTF_8))){
             String line;while((line=reader.readLine())!=null)text.append(line).append('\n');
-        }catch(IOException unavailable){text.append("See the UK hits attribution in the Wave source archive.");}
+        }catch(IOException unavailable){text.append("See the UK hits attribution in the SoYes source archive.");}
         TextView copy=a.text(text.toString(),14,SUB,"sans-serif");copy.setTextIsSelectable(true);
         a.pad(copy,20,14,14);ScrollView scroll=new ScrollView(a);scroll.addView(copy);
         screen.dialog(new AlertDialog.Builder(a).setTitle("Chart sources").setView(scroll).setNegativeButton("Done",null));
@@ -264,8 +264,8 @@ final class MusicRanks {
     private void rows(List<Entry> tracks,Map<String,Integer> plays){
         LinearLayout bar=a.row(),play=a.row();
         a.pad(play,8,0,0);
-        a.add(play,new Icon(a,"play",PURPLE,16),18,22);a.gap(play,4);
-        play.addView(a.label("Play all",14,PURPLE));
+        a.add(play,new Icon(a,"play",MINT,16),18,22);a.gap(play,4);
+        play.addView(a.label("Play all",14,MINT));
         play.setBackground(a.touch(0,0,11));
         // A running index may have replaced matches below the five visible rows.
         a.button(play,"Play all",v->hub.playTracks(ranked(tracks),0,false));
@@ -273,8 +273,8 @@ final class MusicRanks {
         a.flex(bar,new Space(a),1);
         LinearLayout more=a.row();
         String label="View all ("+tracks.size()+")";
-        more.addView(a.label(label,14,PURPLE));a.gap(more,5);
-        a.add(more,screen.glyph("right",PURPLE,14),19,22);
+        more.addView(a.label(label,14,MINT));a.gap(more,5);
+        a.add(more,screen.glyph("right",MINT,14),19,22);
         more.setBackground(a.touch(0,0,11));
         a.button(more,label,v->show(chart?"UK hits · "+HitCharts.PERIODS[period]:"Most played",
                 chart?note:CHOICES[window],ranked(tracks),plays));
@@ -300,7 +300,7 @@ final class MusicRanks {
         words.addView(screen.line(item.title,15,INK));a.gap(words,4);
         words.addView(screen.line(item.artist.isEmpty()?item.album:item.artist,13,SUB));a.flex(tap,words,WRAP_CONTENT);
         if(plays.containsKey(item.uri)){
-            a.gap(tap,8);tap.addView(a.mono(plays.get(item.uri)+"×",12,PASTEL));
+            a.gap(tap,8);tap.addView(a.mono(plays.get(item.uri)+"×",12,SOFT));
         }
         tap.setBackground(a.touch(0,0,11));a.flex(row,tap,WRAP_CONTENT);
         a.button(tap,"Play "+item.title+" by "+item.artist,v->{

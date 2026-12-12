@@ -72,7 +72,7 @@ final class MusicSearch {
         LinearLayout header=a.row();
         music.button(header,"back","Close music search",this::hide);
         field=new EditText(a);
-        field.setBackground(a.box(0xff15111f,0xff58466e,12));field.setTextColor(INK);
+        field.setBackground(a.box(0xff0b111a,TILE_EDGE,12));field.setTextColor(INK);
         field.setTextSize(16);field.setHintTextColor(FAINT);
         field.setSingleLine();field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         field.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -125,9 +125,9 @@ final class MusicSearch {
         chips.removeAllViews();
         for(int i=0;i<FILTER.length;i++){
             int position=i;boolean chosen=filter==i;
-            TextView t=a.label(FILTER[i],14,chosen?DEEP:PASTEL);
+            TextView t=a.label(FILTER[i],14,chosen?DEEP:SOFT);
             t.setGravity(Gravity.CENTER);a.pad(t,13,0,0);
-            t.setBackground(a.touch(chosen?PURPLE:PANEL,chosen?0:BORDER,15));
+            t.setBackground(a.touch(chosen?MINT:PANEL,chosen?0:BORDER,15));
             a.button(t,"Search "+FILTER[i],v->{
                 if(position==filter)return;
                 filter=position;scroll=0;
@@ -239,7 +239,7 @@ final class MusicSearch {
         String kind=item.kind.equals("artist")?"Artist":item.kind.equals("track")?"Track":
                 item.kind.equals("album")?"Album":item.kind.equals("playlist")?"Playlist":"Genre";
         if("artist".equals(item.kind) && item.art.isEmpty()){
-            View portrait=music.glyph("artist",PURPLE,23);portrait.setBackground(a.box(0xff292038,0,21));a.add(tap,portrait,42,42);
+            View portrait=music.glyph("artist",MINT,23);portrait.setBackground(a.box(TILE,0,21));a.add(tap,portrait,42,42);
         }else a.add(tap,music.coverFor(item),42,42);
         a.gap(tap,11);
         LinearLayout words=a.col();

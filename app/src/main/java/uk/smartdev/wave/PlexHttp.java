@@ -222,8 +222,8 @@ final class PlexHttp {
             http.setRequestMethod("GET");
             http.setRequestProperty("Accept",audio!=null?"*/*":image?"image/*":"application/xml");
             if(audio!=null)http.setRequestProperty("Accept-Encoding","identity");
-            http.setRequestProperty("X-Plex-Product","Wave");
-            http.setRequestProperty("X-Plex-Version","2.10.0");
+            http.setRequestProperty("X-Plex-Product","SoYes");
+            http.setRequestProperty("X-Plex-Version","3.0.0");
             http.setRequestProperty("X-Plex-Platform","Android");
             http.setRequestProperty("X-Plex-Client-Identifier",clientId);
             if(start!=null)http.setRequestProperty(START,start);
