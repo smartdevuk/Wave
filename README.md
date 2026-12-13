@@ -1,10 +1,12 @@
 # SoYes for Android
 
-[SoYes website](https://soyes.app/) · [Screenshots](https://soyes.app/#screenshots) · [All downloads](https://soyes.app/#downloads)
+[SoYes website](https://soyes.app/) · [Screenshots](https://soyes.app/#screenshots) · [All releases](https://github.com/smartdevuk/Wave/releases)
+
+Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes account or subscription is required.
 
 **Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
-**[Download SoYes 3.0.0 for Android](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/SoYes-3.0.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
+**[Try SoYes Preview 3.1.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.1.0-preview.1/SoYes-3.1.0-preview.1.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
 
 [Windows](https://github.com/smartdevuk/SoYes) · [macOS](https://github.com/smartdevuk/SoYes-Mac) · [Linux and Chromebook](https://github.com/smartdevuk/SoYes-Linux)
 
@@ -16,9 +18,30 @@
 
 ## Install or update
 
+**SoYes Preview** runs alongside SoYes 3.0.0. Keep the existing app installed. The preview has its own settings, playlists, podcasts and history. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+
 You’ll need Android 10 or later. Open the downloaded APK and choose **Install** or **Update**. Use the official Sonos app to set up speakers, add music services and install firmware updates.
 
-To keep your playlists, subscriptions, downloads, listening history and Plex settings, install updates over your existing app. If Android rejects an update, [check the installation notes](GUIDE.md#install-or-update) before deleting any data.
+For future updates, install the same edition over your current copy to preserve your data. If Android rejects an update, [check the installation notes](GUIDE.md#install-or-update) before deleting any data.
+
+## One evening with SoYes Preview
+
+- **You have 20 minutes.** Tap **Fit to time** beside Quick Play. Choose a genre, review the whole songs that fit, then play or save them.
+- **Someone’s at the door.** Choose **Quiet for a moment**. Restore brings back the earlier levels for speakers that nobody else changed.
+- **You’ve set the rooms just right.** Save a scene with individual levels, an optional Sonos favourite, EQ and a sleep timer. Check the levels before you run it.
+- **You’re watching a local video.** Send the soundtrack to Sonos and hold back the picture on Android. [Check the timing by ear](GUIDE.md#video-sync) without using a microphone.
+
+<p align="center">
+  <img src="media/house.png" width="31%" alt="Around the house with three groups and separate transport controls">
+  <img src="media/scenes.png" width="31%" alt="Saving the living room and kitchen at different levels">
+  <img src="media/stream.png" width="31%" alt="Stream tab with the local video option and a room mixer">
+</p>
+
+[Download a 20-second timing clip](https://github.com/smartdevuk/SoYes/releases/download/v0.2.0-preview.1/SoYes-Sync-Check.mp4) (MP4, 1.5 MB). Open it in **Stream → Sync a local video**. The chime should sound as the dot crosses the centre. Adjust by 50 ms at a time.
+
+**Android tablets** keep the room mixer beside your music when the window is wide enough. An iPad can use the [desktop app’s temporary browser remote](https://github.com/smartdevuk/SoYes/blob/main/GUIDE.md#listen-together).
+
+[![SoYes in landscape with the queue on the left and a live room mixer on the right](media/tablet.png)](media/tablet.png)
 
 ## Pick a room and a song
 
@@ -63,11 +86,11 @@ On Linux, use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Python 3, zip
 
 ```sh
 python3 tools/fetch_covers.py
-./build-local.sh
+SOYES_PREVIEW=1 ./build-local.sh
 ./tests/test-all.sh
 ```
 
-The local build produces `out/SoYes.apk` signed with your own key. Test it on a separate device or emulator if you have the published release installed. See [build instructions](GUIDE.md#building) and [Android tests](GUIDE.md#verification).
+The local build produces `out/SoYes.apk` signed with your own key. It targets the preview ID. Use a separate device or emulator if you already have the official preview installed. See [build instructions](GUIDE.md#building) and [Android tests](GUIDE.md#verification).
 
 ## Credits
 

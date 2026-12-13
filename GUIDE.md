@@ -1,16 +1,20 @@
-# SoYes for Android 3.0.0
+# SoYes for Android · 3.1 preview
 
-**[Download the signed APK](https://github.com/smartdevuk/Wave/raw/refs/heads/main/downloads/SoYes-3.0.0.apk)** · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
+**[Try SoYes Preview 3.1.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.1.0-preview.1/SoYes-3.1.0-preview.1.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
 
-[First listen](#first-listen) · [Android media controls](#android-media-controls) · [Stream phone audio](#stream-phone-audio) · [Sonos](#sonos) · [Podcasts](#podcasts) · [Music](#music) · [Plex](#using-plex) · [Troubleshooting](#testing-on-your-phone)
+[First listen](#first-listen) · [Rooms and scenes](#rooms-and-scenes) · [Video sync](#video-sync) · [Android media controls](#android-media-controls) · [Stream phone audio](#stream-phone-audio) · [Sonos](#sonos) · [Podcasts](#podcasts) · [Music](#music) · [Plex](#using-plex) · [Troubleshooting](#testing-on-your-phone)
 
 ## Install or update
 
-Download the APK on a phone running Android 10 or later. Open it in your browser’s downloads or the Files app. On a first install, choose **Install**. If Android asks, allow the app you used to open the APK to install it. You can turn that permission off again afterwards.
+**SoYes Preview** runs alongside SoYes 3.0.0. Keep the existing app installed. The preview has its own settings, playlists, podcasts and history. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
-When updating, open the new APK and choose **Update**. Leave the existing app installed to keep your playlists, play counts, subscriptions, downloads and Plex preferences.
+Download the APK on a phone or tablet running Android 10 or later. Open it in your browser’s downloads or the Files app. On a first install, choose **Install**. If Android asks, allow the app you used to open the APK to install it. You can turn that permission off again afterwards.
+
+When updating within the same edition, open the new APK and choose **Update**. Leave the existing app installed to keep your playlists, play counts, subscriptions, downloads and Plex preferences.
 
 If the update fails, check the APK against the published [SHA-256 checksums](downloads/SHA256SUMS). An independently signed build cannot update a release signed with a different key. Keep the existing app and its data until you have a compatible update. OPML exports preserve subscriptions only.
+
+The preview has the Android ID `uk.smartdev.wave.preview` and its own signing certificate. Its SHA-256 fingerprint is `8129720606ad3adf8c6747a578176a51712c6c31c7def5d59c63a8a5380e628c`. The file checksum is different and is published with each build.
 
 ## First listen
 
@@ -22,6 +26,15 @@ SoYes controls an existing Sonos system. Use the official Sonos app to set up ne
 4. When playback starts, SoYes opens **Sonos**. Tap the room name to bring in another room or change just its volume. Drag the waveform to seek. Hold a library song in the queue to save it to a playlist.
 
 [See the player](media/sonos.png) · [Group rooms](media/rooms.png) · [Save a song](#playlists) · [Set up waveforms](#sonos-waveforms) · [Browse with Plex](#using-plex)
+
+## Rooms and scenes
+
+The following features are in the 3.1 preview. On a phone, open the room name on **Sonos** for the mixer. On **Stream**, scroll to the rooms. At 740 dp of window width or more the mixer stays visible beside the current tab. Rotate a tablet or widen a split window to make space.
+
+- **Choose group** opens **Around the house**. Tap a group to control it, or use the button beside it to play or pause without changing your selection. **Pause all** asks before acting. Radio can stop. A room changing source or group during the action may be skipped. Some TV and live sources have limited controls.
+- **Quiet for a moment** lowers each audible room in the selected group to roughly a third of its own level. **Restore volume** leaves changed, moved and muted rooms alone. The temporary settings last while this copy of SoYes is running.
+- **Scenes → Save current group as a scene** remembers rooms and levels on this device. Optionally choose a Sonos favourite, adjust bass and treble or set a sleep timer. Pick a name and save. Open it again for a summary, then choose **Run scene** or **Edit**. Review the levels first. Applying a scene can raise levels, move rooms, separate extra rooms and change playback. Existing mutes stay in place. If a speaker drops out, check the group before retrying.
+- A **room preset** is still available under the bookmark. Use a preset when only membership matters.
 
 ## Android media controls
 
@@ -54,6 +67,21 @@ A stereo pair or a Beam with bonded surrounds is a single Sonos room. SoYes leav
 * Tap the graph to switch between the waveform and frequency spectrum. Tap the signal bars for the speaker response time. This measures control requests. Audio buffering adds a separate delay.
 * The sliders icon opens **Settings & help**. **Auto-mute phone** waits for a live stream with an audio signal, then tries to mute phone media. SoYes releases that mute on stop or if capture immediately goes silent. Check this behaviour on your device. **Add Quick Settings tile** adds a shortcut to start and stop a stream. Allow sharing when Android asks.
 * The clock offers 15, 30, 45 or 60 minutes. Check the target at the top of the dialog. The timer can end a phone stream, pause SoYes’s podcast player or set a timer on the speaker. A separate source app may keep playing on the phone after streaming stops.
+
+## Video sync
+
+[Try the sample video](https://github.com/smartdevuk/SoYes/releases/download/v0.2.0-preview.1/SoYes-Sync-Check.mp4) (20 seconds, MP4). The chime should sound when the dot crosses the centre. If the dot reaches the centre first, add 50 ms. If the chime comes first, subtract 50 ms.
+
+Sonos buffers live sound. For a local video, SoYes sends the audio first and presents the frames on Android when their sound is due. The estimate is saved for the main room. A group or Wi-Fi change may call for another check.
+
+1. Stop phone streaming, choose a room or group and check the volume. Tap **Stream → Sync a local video**. The file picker grants access to the one video you choose. Try a local MP4 with H.264 video and mono or stereo AAC sound. Support depends on Android’s decoders. Protected video, multichannel audio and other apps’ pictures are outside this player.
+2. Opening the file replaces playback on the chosen group. Keep this screen open. **Measure → Play first cue** sends a soft double note. Tap **I hear it** at the first note each time. SoYes uses the middle of three tap times, with a rough 180 ms reaction allowance. If two readings do not agree, repeat the test.
+3. Tap **Check timing**. The button should light up with the first note. If the light comes first, tap **Later**. If the sound comes first, tap **Earlier**. Check again and choose **Use**. Tap **Play** to start.
+4. Tap the picture to hide or show the controls. The − and + buttons move the picture by 50 ms. Tap the delay number for a 0–8 second slider. Pauses and seeks follow the sound already on its way to the speakers.
+
+The picture stays on the device. A temporary local MP3 stream serves the soundtrack to the chosen speaker. Leaving the player closes the relay and stops playback if the speaker still has this stream selected. The previous source does not restart automatically. Use a trusted private network. Local streaming uses HTTP.
+
+**When sharing phone audio instead**, the video button becomes **Measure speaker delay** once streaming starts. Pause the other app’s sound, measure the delay and use the estimate in a player that supports advancing its audio or delaying its picture. The last estimate appears under the signal bars. Android playback capture cannot move another app’s picture. Both timing tests use taps and never open the microphone.
 
 ## Sonos
 
@@ -203,6 +231,8 @@ To fix missing artwork at the source, check the [Sonos artwork requirements](htt
 
 ### Quick Play
 
+**Fit to time** is the timer beside Quick Play. Pick 10 to 60 minutes, then choose a mix. SoYes fits whole songs from the shuffled selection using their listed lengths. It skips unknown lengths and duplicate artist/title pairs. If listening history is on, it favours songs outside the most played set for the last week when they give a close fit. Review the total before starting. Crossfade, repeats, short libraries and inaccurate tags can affect the finish time.
+
 Tap **Indie**, **Rock**, **Pop**, **Classical** or **UK indie** for a shuffled selection of up to 24 songs. Choose **All songs** to sample the full library. **Christmas** appears in December and **Summer** from June through August, using the phone’s date. When a seasonal mix takes the sixth tile, use **Any genre** beside the heading for the full library. Hold any of these controls to see the selection first. Use **+** on that screen to save all the tracks.
 
 SoYes samples the selected library index and rotates artists. It uses genre tags, artist names and seasonal words in track or album titles. UK indie includes a built-in selection of British indie artists. Inconsistent tags and very large libraries can lead to a short mix or missing songs.
@@ -264,7 +294,9 @@ The result is `out/SoYes.apk`. For an aligned unsigned build, run `./build-local
 * The default build creates a personal test key at `~/.android/wave-test.p12` if missing. Test keys use the standard Android test password. Keep signing keys private and outside the repository.
 * To use your own existing key, set `WAVE_KEY` to its absolute path and supply `SOYES_STORE_PASS` through your environment if needed. The variable and default path keep their original names so previous local build setups keep working.
 * An in-place update needs the same signing key as the installed app. Use a separate emulator or device to test builds signed with a different key. Uninstalling the previous app removes local data.
-* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. Version 3.0.0 has version code 14.
+* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. Version 3.1.0 and the side-by-side preview use version code 15. The 3.0.0 release used 14.
+
+For the side-by-side ID, run `SOYES_PREVIEW=1 ./build-local.sh unsigned` or `gradle -PsoyesPreview :app:assembleRelease`. Leave the flag out to build the original ID. Use your own signing credentials for private builds.
 
 The project includes Android Studio files for AGP 8.7.3 and Gradle 8.9. Use a local Gradle installation. Android Studio’s debug key is independent of the published APK signature.
 
@@ -274,7 +306,7 @@ The project includes Android Studio files for AGP 8.7.3 and Gradle 8.9. Use a lo
 ./tests/test-all.sh
 python3 tools/fetch_covers.py --check
 python3 tests/test_waveforms.py
-gradle :app:testDebugUnitTest
+gradle :app:testDebugUnitTest :app:lintDebug
 ```
 
 The first command needs JDK 17 or 21, Python 3 and FFmpeg. It runs local tests for Sonos requests and responses, discovery, malformed XML, grouping, mixes, batch queuing, MP3 decoding and HTTP streaming. The relay tests check byte ranges, concurrent requests, reconnects, speaker isolation and a paced transfer.
@@ -289,6 +321,21 @@ The Android 15 Robolectric tests use simulated Wi-Fi, services and HTTP response
 
 The screenshots use simulated rooms and listening data. Live Plex sign-in, device key storage, NAS access, Android capture, firmware compatibility, audible output, latency and long listening sessions still need testing on real equipment.
 
+### Check the video player
+
+The optional [MovieSmoke test](app/src/androidTest/java/uk/smartdev/wave/MovieSmoke.java) runs only on a disposable Android Studio emulator with its own Wi-Fi IP of `10.0.2.16`. Use an empty emulator. It writes test preferences, serves a simulated speaker inside the emulator, imports and removes generated media, and checks the displayed frame timestamps against the delayed audio clock. This measures player timing. Real speaker buffering still needs a listening check.
+
+```sh
+mkdir -p out/test-media
+ffmpeg -v error -f lavfi -i testsrc2=size=480x270:rate=25 -f lavfi -i sine=frequency=480:sample_rate=48000 -t 12 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -c:a aac -ac 2 out/test-media/sample.mp4
+gradle :app:assembleDebug :app:assembleDebugAndroidTest
+adb -e install -r app/build/outputs/apk/debug/app-debug.apk
+adb -e install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -e shell am instrument -w -r uk.smartdev.wave.test/uk.smartdev.wave.MovieSmoke
+```
+
+Look for `stream=PASS`. The generated sample belongs only in the test package.
+
 ### Recreate the screenshots
 
 [ShowcaseTest](app/src/test/java/uk/smartdev/wave/ShowcaseTest.java) uses the bundled cover artwork and a fictional household. From the repository root, run the following command to write the Android screens to a separate output folder.
@@ -296,7 +343,7 @@ The screenshots use simulated rooms and listening data. Live Plex sign-in, devic
 ```sh
 SOYES_SCREENSHOTS="$PWD/out/screens" \
 SOYES_SLEEVES="$PWD/app/src/main/assets/sleeves.webp" \
-gradle :app:testDebugUnitTest --tests uk.smartdev.wave.ShowcaseTest --rerun-tasks
+gradle :app:testDebugUnitTest --tests '*ShowcaseTest' --rerun-tasks
 ```
 
 ## Implementation references
