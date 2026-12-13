@@ -1,0 +1,4 @@
+<resources>
+    <string name="sonos_volume_down">Turn Sonos volume down</string>
+    <string name="sonos_volume_up">Turn Sonos volume up</string>
+</resources>

@@ -311,6 +311,13 @@ final class MusicRanks {
         return row;
     }
     void preview(String name,List<Entry> tracks){show(name+" mix",tracks.size()+" tracks · Shuffled selection",tracks,Collections.emptyMap());}
+    void timed(String name,int minutes,List<Entry> tracks){
+        int total=0;
+        for(Entry track:tracks)total+=track.duration;
+        String length=String.format(Locale.UK,"%d:%02d",total/60,total%60);
+        show(name+" · "+minutes+" min",length+" · "+tracks.size()+(tracks.size()==1?" track":" tracks")+
+                " · Whole songs by listed length. Playback settings may change the finish time.",tracks,Collections.emptyMap());
+    }
     private void show(String name,String note,List<Entry> tracks,Map<String,Integer> plays){
         homeScroll=screen.scrollY();
         full=true;title=name;description=note;counts=plays;selection=tracks;

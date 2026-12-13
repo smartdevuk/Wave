@@ -91,7 +91,7 @@ public final class Sonos {
         if (!privateIp(phoneIPv4)) throw new IOException("Connect to your home Wi-Fi first.");
         InetAddress local = InetAddress.getByName(phoneIPv4);
         NetworkInterface wifi = NetworkInterface.getByInetAddress(local);
-        if (wifi == null) throw new IOException("Wi-Fi address changed. Try again.");
+        if (wifi == null) throw new IOException("Join the same Wi-Fi as your speakers, then search again.");
         byte[] request = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
                 + "MAN: \"ssdp:discover\"\r\nMX: 1\r\nST: " + DEVICE + "\r\n\r\n")
                 .getBytes(StandardCharsets.US_ASCII);

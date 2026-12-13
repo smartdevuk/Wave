@@ -2,6 +2,7 @@ package uk.smartdev.wave;
 
 import android.app.*;
 import android.content.*;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.*;
 import android.media.projection.*;
@@ -40,6 +41,7 @@ public final class StreamService extends Service {
         final long started = SystemClock.elapsedRealtime();
         final android.net.Uri actions=android.net.Uri.parse("wave:stream/"+java.util.UUID.randomUUID());
         final Spectrum fft=new Spectrum();
+        final SyncClock.Cue cue=new SyncClock.Cue();
         volatile boolean analyse;
         volatile long responseMs=-1;
         final float[] history = new float[84];
@@ -203,6 +205,11 @@ public final class StreamService extends Service {
         try (Mp3 mp3=new Mp3(); Relay server=new Relay(s.phone,s.room.ip)) {
             s.server=server;
             if (s.ended) return;
+            // Consent can be revoked after the activity has handed off the projection.
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+                fail(s,"Streaming needs Android audio permission. Allow it and start a new session.");
+                return;
+            }
             int min=AudioRecord.getMinBufferSize(44100,AudioFormat.CHANNEL_IN_STEREO,AudioFormat.ENCODING_PCM_16BIT);
             AudioFormat format=new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setChannelMask(AudioFormat.CHANNEL_IN_STEREO).setSampleRate(44100).build();
@@ -225,6 +232,7 @@ public final class StreamService extends Service {
                 }
                 if (s.ended) break;
                 if (frames++%3==0) s.measure(pcm,total);
+                s.cue.mix(pcm,SystemClock.elapsedRealtime());
                 byte[] frame=mp3.encode(pcm,total);
                 if (frame.length>0) server.push(frame);
                 s.lastFrame=SystemClock.elapsedRealtime();

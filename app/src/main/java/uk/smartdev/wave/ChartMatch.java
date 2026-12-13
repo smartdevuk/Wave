@@ -216,7 +216,12 @@ final class ChartMatch {
             if(stream==null)return;
             try {
                 stream.close();stream=null;
-                if(temp.renameTo(destination))temp=null;
+                // Publish only a complete snapshot. File.renameTo may refuse
+                // to replace an older cache on some filesystems.
+                java.nio.file.Files.move(temp.toPath(),destination.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                temp=null;
             } catch(IOException ignored) {}
         }
         void discard() {

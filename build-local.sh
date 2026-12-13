@@ -10,9 +10,17 @@ out=out
 rm -rf out/classes out/gen out/dex
 mkdir -p out/{classes,gen,dex}
 "$bt/aapt2" compile --dir "$src/res" -o "$out/res.zip"
-sed 's/<manifest /<manifest package="uk.smartdev.wave" /' "$src/AndroidManifest.xml" > "$out/AndroidManifest.xml"
+name=SoYes
+version=3.1.0
+rename=()
+if [[ "${SOYES_PREVIEW:-}" == 1 ]]; then
+  name="SoYes Preview"
+  version+=-preview.1
+  rename=(--rename-manifest-package uk.smartdev.wave.preview)
+fi
+sed 's/<manifest /<manifest package="uk.smartdev.wave" /' "$src/AndroidManifest.xml" | sed "s|@string/app_name|$name|g" > "$out/AndroidManifest.xml"
 "$bt/aapt2" link -o "$out/resources.apk" -I "$platform" --min-sdk-version 29 --target-sdk-version 35 \
-  --version-code 14 --version-name 3.0.0 --manifest "$out/AndroidManifest.xml" \
+  --version-code 15 --version-name "$version" "${rename[@]}" --manifest "$out/AndroidManifest.xml" \
   --java "$out/gen" -A "$src/assets" "$out/res.zip"
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$platform:$bt/core-lambda-stubs.jar" -classpath "app/libs/*" \
   -d "$out/classes" $(find "$src/java" "$out/gen" -name '*.java')

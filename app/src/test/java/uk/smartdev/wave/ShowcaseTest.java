@@ -162,12 +162,36 @@ public class ShowcaseTest {
             for(int i=0;i<peaks.length;i++)peaks[i]=(float)(.13+random.nextDouble()*.61+.18*Math.cos(.13*i));
             ((WaveformBar)get(screen,"scrub")).setPeaks(peaks);
             assertNotNull(action(a.getWindow().getDecorView(),"Restart After Dark"));
+            if(a.wide){
+                assertNotNull(action(a.getWindow().getDecorView(),"Kitchen volume"));
+                assertNotNull(action(a.getWindow().getDecorView(),"Quiet for a moment"));
+                assertNotNull(action(a.getWindow().getDecorView(),"Scenes"));
+                capture("tablet");
+                return;
+            }
             capture("sonos");
             call(screen,"manageRooms");
             AlertDialog rooms=(AlertDialog)get(screen,"roomSheet");
             assertTrue(rooms.isShowing());
             capture("rooms",rooms);
             rooms.dismiss();
+            new GroupPicker(a,ip->{
+                if(ip.endsWith("12"))return now;
+                Sonos.Now other=new Sonos.Now();
+                other.uri="x-rincon-queue:sample#0";
+                other.title=ip.endsWith("14")?titles[3]:titles[4];
+                other.state=ip.endsWith("14")?"PLAYING":"PAUSED_PLAYBACK";
+                return other;
+            });
+            AlertDialog picker=ShadowAlertDialog.getLatestAlertDialog();
+            long timeout=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+            while(!picker.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled()&&System.nanoTime()<timeout){
+                Thread.sleep(20);Shadows.shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertTrue(picker.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled());
+            assertNotNull(action(picker.getWindow().getDecorView(),"Pause Living Room + Kitchen"));
+            capture("house",picker);
+            picker.dismiss();
             assertTrue(((View)get(screen,"cover")).performLongClick());
             AlertDialog save=ShadowAlertDialog.getLatestAlertDialog();
             assertTrue(save.isShowing());
@@ -175,6 +199,28 @@ public class ShowcaseTest {
             save.dismiss();
             call(a,"chooseTab",0);
             capture("stream");
+            assertNotNull(action(a.getWindow().getDecorView(),"Sync a local video"));
+            a.listening.open();
+            AlertDialog scenes=ShadowAlertDialog.getLatestAlertDialog();
+            scenes.getListView().performItemClick(null,0,0);
+            AlertDialog editor=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(editor.isShowing());
+            assertNotNull(action(editor.getWindow().getDecorView(),"Kitchen level"));
+            View window=editor.getWindow().getDecorView();
+            ((android.widget.EditText)action(window,"Scene name")).setText("Sunday breakfast");
+            ((android.widget.SeekBar)action(window,"Living Room level")).setProgress(21);
+            ((android.widget.SeekBar)action(window,"Kitchen level")).setProgress(14);
+            ((android.widget.Spinner)action(window,"Scene sleep timer")).setSelection(5);
+            capture("scenes",editor);
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            String saved=h.prefs.getString("listeningScenes1","{}");
+            org.json.JSONObject preset=new org.json.JSONObject(saved).getJSONObject("Sunday breakfast");
+            assertEquals(45,preset.getInt("minutes"));
+            assertEquals(21,preset.getInt("v:RINCON_A"));
+            assertEquals(14,preset.getInt("v:k"));
+            assertEquals(Presets.members(h),Listening.members(preset));
+            assertFalse(saved.contains("192.168."));
+            editor.dismiss();scenes.dismiss();
 
             PodcastStore store=PodcastStore.get(a);
             PodPlayer player=PodPlayer.get(a);

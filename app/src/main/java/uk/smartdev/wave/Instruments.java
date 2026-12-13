@@ -98,6 +98,10 @@ final class Instruments {
                 case "play":
                     p.setStyle(Paint.Style.FILL_AND_STROKE);
                     lines(c,6.8f,4.5f,19,12,6.8f,19.5f,6.8f,4.5f); break;
+                case "pause":
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawRoundRect(5,4,10,20,1.5f,1.5f,p);
+                    c.drawRoundRect(14,4,19,20,1.5f,1.5f,p); break;
                 case "stop":
                     p.setStyle(Paint.Style.FILL);
                     c.drawRoundRect(4.5f,4.5f,19.5f,19.5f,3,3,p); break;

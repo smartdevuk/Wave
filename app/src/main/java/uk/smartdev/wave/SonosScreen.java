@@ -497,6 +497,7 @@ final class SonosScreen {
         a.pad(panel,10,6,0);
         roomHint=a.label("",14,SOFT);
         a.pad(roomHint,16,4,12);panel.addView(roomHint);
+        a.listening.actions(panel, this::closeSheet);
         roomPanel=a.col();
         ScrollView scroll=new ScrollView(a);
         scroll.addView(roomPanel);

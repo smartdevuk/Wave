@@ -135,8 +135,12 @@ final class MusicHub {
         LinearLayout title=a.row();
         a.add(title,new Icon(a,"bolt",MINT,20),21,24); a.gap(title,6);
         TextView heading=a.title("Quick Play",20);
-        a.button(heading,"How quick play works",v->a.info("Quick Play","Tap a mix to shuffle up to 24 tracks. Hold it to preview the mix and save it to a playlist.\n\nSoYes uses genres, artists, album names and song titles in your library. Christmas appears in December and Summer from June to August."));
+        a.button(heading,"How quick play works",v->a.info("Quick Play","Tap a mix to shuffle up to 24 tracks. Hold it to preview the mix and save it to a playlist.\n\nTap the timer to fit whole songs into 10 to 60 minutes. SoYes uses track lengths in your library. Crossfade, repeats and changes to the queue can affect the finish time.\n\nSoYes uses genres, artists, album names and song titles in your library. Christmas appears in December and Summer from June to August."));
         a.flex(title,heading,WRAP_CONTENT);
+        Icon timer=new Icon(a,"timer",MINT,20);
+        timer.setBackground(a.touch(0,0,20));
+        a.button(timer,"Fit a mix to time",v->timed());
+        a.add(title,timer,44,40);
         List<String> names=QuickMix.names(Calendar.getInstance().get(Calendar.MONTH)+1);
         // Keep all six tiles on screen. Move shuffle-all to the header when a seasonal mix is available.
         if(names.size()>6){
@@ -288,6 +292,35 @@ final class MusicHub {
         prepare("Mixing "+name,room->QuickMix.build(room,name,24,screen::searchLibrary),tracks->{
             if(preview)ranks.preview(name,tracks);
             else playTracks(tracks,0,false);
+        });
+    }
+    private void timed(){
+        final int[] minutes={10,15,20,25,30,40,45,60};
+        String[] lengths=new String[minutes.length];
+        for(int i=0;i<minutes.length;i++)lengths[i]=minutes[i]+" minutes";
+        screen.dialog(new AlertDialog.Builder(a).setTitle("How long have you got?")
+            .setItems(lengths,(dialog,i)->{
+                List<String> names=QuickMix.names(Calendar.getInstance().get(Calendar.MONTH)+1);
+                names.remove("All songs");names.add(0,"All songs");
+                screen.dialog(new AlertDialog.Builder(a).setTitle("Fit to "+lengths[i])
+                    .setItems(names.toArray(new String[0]),(d,j)->timed(names.get(j),minutes[i]))
+                    .setNegativeButton("Cancel",null));
+            }).setNegativeButton("Cancel",null));
+    }
+    private void timed(String name,int minutes){
+        Set<String> recent=new HashSet<>();
+        prepare("Mixing "+minutes+" minutes",room->{
+            List<Entry> pool=QuickMix.build(room,name,100,screen::searchLibrary);
+            MusicHistory history=MusicHistory.get(a);
+            if(history.enabled())for(MusicHistory.Hit h:history.top(7,50))recent.add(h.entry.uri);
+            return pool;
+        },pool->{
+            List<Entry> tracks=TimedMix.select(pool,minutes*60,recent);
+            if(tracks.isEmpty()){
+                screen.tell("No whole songs fit. Try more time or check the track lengths.");
+                return;
+            }
+            ranks.timed(name,minutes,tracks);
         });
     }
     void plexFolder(Entry entry,boolean append,int start){

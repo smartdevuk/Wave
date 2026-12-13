@@ -429,7 +429,7 @@ final class PodcastStore {
             HttpURLConnection c=(HttpURLConnection)(network==null ? target.openConnection() : network.openConnection(target));
             try {
                 c.setConnectTimeout(probe?4500:9500); c.setReadTimeout(probe?6000:18000); c.setInstanceFollowRedirects(false);
-                c.setRequestProperty("User-Agent","SoYes/3.0.0 (Android Podcast Player)");
+                c.setRequestProperty("User-Agent","SoYes/3.1.0 (Android Podcast Player)");
                 c.setRequestProperty("Accept-Encoding","identity");
                 c.setUseCaches(false);
                 if(probe)c.setRequestProperty("Range","bytes=0-4095");

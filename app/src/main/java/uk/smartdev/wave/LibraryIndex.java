@@ -263,6 +263,7 @@ final class LibraryIndex {
                     legacy=ChartMatch.Legacy.open(old,room,trackHead);
                 first=false;
             }
+            if(legacy!=null){legacy.close();legacy=null;}
             if(old!=null && active(ticket) && visible[TRACK].ready() && old.exists())old.delete();
         } catch(RuntimeException unavailable) {
             error="Couldn’t update the music index. Check free space on this phone.";

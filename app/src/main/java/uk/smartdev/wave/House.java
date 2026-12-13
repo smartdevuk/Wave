@@ -29,6 +29,7 @@ final class House {
     final ExecutorService readers = Executors.newFixedThreadPool(6);
     final ExecutorService writer = Executors.newSingleThreadExecutor();
     final Map<String,Integer> levels = new HashMap<>();
+    final Map<String,Map<String,Integer>> quiet = new ConcurrentHashMap<>();
     static final String MUTE = "@mute:";
     static final String GROUP = "@group";
     List<Room> rooms = Collections.emptyList();
@@ -180,6 +181,18 @@ final class House {
         busy="Applying preset";
         postUpdate();
         fetch(()->Presets.restore(anchor.ip,ids),true,anchor.id);
+    }
+    // Keep scene/quiet edits on the topology executor. Do not race an
+    // in-flight fader change or a previous room operation.
+    boolean listen(String message,String lead,Callable<List<Room>> operation){
+        if(!busy.isEmpty()||pendingWrites!=0||!pending.isEmpty()){
+            Toast.makeText(context,"Wait for the previous change to finish.",Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        busy=message;
+        postUpdate();
+        fetch(operation,true,lead);
+        return true;
     }
     void toggleMute(String id) {
         Room r=find(id);

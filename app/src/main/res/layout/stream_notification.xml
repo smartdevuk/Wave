@@ -26,6 +26,7 @@
     </LinearLayout>
     <ImageButton
         android:id="@+id/stream_quieter"
+        android:contentDescription="@string/sonos_volume_down"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
@@ -33,6 +34,7 @@
         android:src="@drawable/ic_volume_down" />
     <ImageButton
         android:id="@+id/stream_louder"
+        android:contentDescription="@string/sonos_volume_up"
         android:layout_width="48dp"
         android:layout_height="48dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"

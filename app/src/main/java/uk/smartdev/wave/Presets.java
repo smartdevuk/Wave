@@ -108,8 +108,13 @@ final class Presets {
 
     /** Validate the whole edit before moving a single room. Never dissolve an unrelated group. */
     static List<Room> restore(String seed,List<String> wanted) throws Exception {
-        String lead=wanted.get(0);
         List<Room> rows=Sonos.topology(seed);
+        validate(rows,wanted);
+        return restoreChecked(seed,wanted,rows);
+    }
+    static void validate(List<Room> rows,List<String> wanted) throws IOException {
+        if(wanted.isEmpty()||new HashSet<>(wanted).size()!=wanted.size()) throw new IOException("Invalid saved group.");
+        String lead=wanted.get(0);
         for(String id:wanted) {
             Room room=House.find(rows,id);
             if(room==null)throw new IOException("A saved room is offline. No changes made.");
@@ -117,6 +122,9 @@ final class Presets {
                 for(Room r:rows)if(r.coordinator.equals(id) && !wanted.contains(r.id))
                     throw new IOException(room.name+" leads a different group. Ungroup it first.");
         }
+    }
+    static List<Room> restoreChecked(String seed,List<String> wanted,List<Room> rows) throws Exception {
+        String lead=wanted.get(0);
         Room anchor=House.find(rows,lead);
         if(!anchor.coordinator.equals(lead))rows=move(seed,anchor,lead,true);
         // Free any subgroups before moving their coordinator.

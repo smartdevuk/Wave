@@ -27,7 +27,7 @@ public final class WaveTile extends TileService {
         Tile t=getQsTile();
         if (t==null) return;
         StreamService.Session s=StreamService.active;
-        t.setLabel("SoYes");
+        t.setLabel(getApplicationInfo().loadLabel(getPackageManager()));
         t.setState(s==null?Tile.STATE_INACTIVE:Tile.STATE_ACTIVE);
         t.setSubtitle(s==null?"Stream phone audio":s.room.name);
         t.setContentDescription(s==null?"Start phone audio":"Stop phone audio");
@@ -49,6 +49,12 @@ public final class WaveTile extends TileService {
             PendingIntent start=PendingIntent.getActivity(this,51,intent,
                     PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             startActivityAndCollapse(start);
-        } else startActivityAndCollapse(intent);
+        } else openLegacy(intent);
+    }
+    // The PendingIntent overload only exists on Android 14 and above.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
+    @SuppressWarnings("deprecation")
+    private void openLegacy(Intent intent) {
+        if (Build.VERSION.SDK_INT < 34) startActivityAndCollapse(intent);
     }
 }

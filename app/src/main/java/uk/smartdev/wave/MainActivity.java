@@ -42,6 +42,9 @@ public final class MainActivity extends Activity {
     private long readMuteAfter;
     private Sleep sleep;
     private Presets presets;
+    Listening listening;
+    private TextView quietButton;
+    boolean wide;
     private final Handler main = new Handler(Looper.getMainLooper());
     private LinearLayout page, roomList, status, destination, action;
     private Icon statusDot, actionIcon, arrow, refresh;
@@ -50,7 +53,11 @@ public final class MainActivity extends Activity {
     private final List<Fader> faders=new ArrayList<>();
     private String structure="", awaitingId="";
     private boolean visible, starting, compact;
-    private static final int AUDIO=10, PROJECTION=11;
+    private static final int AUDIO=10, PROJECTION=11, VIDEO=12;
+    private TextView syncAction;
+    private DelayTest delayTest;
+    private String videoRoom="";
+    private ArrayList<String> videoMembers;
     private final Runnable observer = this::render;
     private final Runnable prepareMusic = () -> {
         if(!visible || isFinishing() || house.leader()==null || !house.problem.isEmpty())return;
@@ -131,10 +138,12 @@ public final class MainActivity extends Activity {
         house=House.get(this);
         StreamControls.recover(this);
         presets=new Presets(this);
+        listening=new Listening(this);
         sleep=new Sleep(this);
         tileStart=WaveTile.consume(getIntent());
         compact=getResources().getConfiguration().screenHeightDp<820;
-        if (saved!=null) awaitingId=saved.getString("request","");
+        if (saved!=null) {awaitingId=saved.getString("request","");videoRoom=saved.getString("videoRoom","");}
+        if(saved!=null)videoMembers=saved.getStringArrayList("videoMembers");
         if (Build.VERSION.SDK_INT>=30) getWindow().setDecorFitsSystemWindows(false);
         LinearLayout shell=col(); shell.setBackgroundColor(DARK);
         scroll=new ScrollView(this);
@@ -148,10 +157,25 @@ public final class MainActivity extends Activity {
         });
         FrameLayout wrap=new FrameLayout(this);
         page=col();
-        int width=getResources().getConfiguration().screenWidthDp>620?dp(610):MATCH_PARENT;
+        int available=getResources().getConfiguration().screenWidthDp;
+        wide=available>=740;
+        int width=wide?MATCH_PARENT:available>620?dp(610):MATCH_PARENT;
         wrap.addView(page,new FrameLayout.LayoutParams(width,WRAP_CONTENT,Gravity.CENTER_HORIZONTAL));
         scroll.addView(wrap,new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
-        shell.addView(scroll,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
+        LinearLayout side=col();
+        if(wide) {
+            LinearLayout split=row();
+            flex(split,scroll,MATCH_PARENT);
+            View edge=new View(this);edge.setBackgroundColor(BORDER);
+            add(split,edge,1,MATCH_PARENT);
+            ScrollView rail=new ScrollView(this);
+            rail.setFillViewport(true);
+            rail.setBackgroundColor(0xff0c1118);
+            rail.addView(side,new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT));
+            pad(side,16,16,30);
+            add(split,rail,Math.max(318,Math.min(424,(int)(available*.38f))),MATCH_PARENT);
+            shell.addView(split,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
+        } else shell.addView(scroll,new LinearLayout.LayoutParams(MATCH_PARENT,0,1));
         setContentView(shell);
         pad(page,18,9,30);
         header();
@@ -164,7 +188,8 @@ public final class MainActivity extends Activity {
         pad(note,4,12,0); note.setLineSpacing(dp(3),1);
         note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(page,note,MATCH_PARENT,WRAP_CONTENT);
-        gap(page,compact?12:16);
+        LinearLayout mixerPage=wide?side:page;
+        if(!wide)gap(page,compact?12:16);
         LinearLayout heading=row();
         add(heading,new Icon(this,"group",MINT,20),21,24); gap(heading,7);
         flex(heading,title("Rooms",21),WRAP_CONTENT);
@@ -174,10 +199,12 @@ public final class MainActivity extends Activity {
         Icon bookmark=new Icon(this,"preset",MINT,21);
         bookmark.setBackground(touch(TILE,BORDER,11));
         button(bookmark,"Save or restore room presets",v->presets.open());
-        add(heading,bookmark,40,38);
-        page.addView(heading);
-        gap(page,8);
-        roomList=col(); page.addView(roomList);
+        add(heading,bookmark,44,44);
+        mixerPage.addView(heading);
+        gap(mixerPage,8);
+        roomList=col(); mixerPage.addView(roomList);
+        quietButton=listening.actions(mixerPage,null);
+        if(wide)listening.shelf(mixerPage);
         bottomBar(shell);
         boolean speaker=saved==null && openSonosRoom(getIntent());
         chooseTab(tileStart?0:saved!=null?saved.getInt("tab",0):speaker?1:
@@ -290,7 +317,41 @@ public final class MainActivity extends Activity {
             } else if (!starting) requestCapture();
         });
         add(card,action,MATCH_PARENT,WRAP_CONTENT);
+        syncAction=label("Sync a local video",14,SOFT);
+        syncAction.setGravity(Gravity.CENTER);
+        syncAction.setBackground(touch(0,0,10));
+        button(syncAction,"Sync a local video",v->syncVideo());
+        add(card,syncAction,MATCH_PARENT,44);
         page.addView(card);
+    }
+
+    private void syncVideo(){
+        StreamService.Session active=StreamService.active;
+        if(active!=null){
+            if(active.server==null||!active.server.connected()){
+                info("Speaker delay","Wait for the stream to go live, then try again.");return;
+            }
+            if(delayTest!=null)delayTest.close();
+            delayTest=new DelayTest(this,active.cue,
+                ()->StreamService.active==active && active.server!=null && active.server.connected(),
+                value->{
+                    house.prefs.edit().putInt("streamDelay:"+active.room.id,value).apply();
+                    info("About "+value+" ms","For a player with sync controls, try advancing the sound by "+value+" ms or delaying the picture by that amount.\n\nSoYes can’t move another app’s video. Stop streaming and choose Sync a local video for files on this device.");
+                });
+            return;
+        }
+        Room r=house.leader();
+        if(r==null||!house.problem.isEmpty()){info("Video sync","Choose a connected room first.");return;}
+        ArrayList<String> members=Presets.members(house);
+        new AlertDialog.Builder(this).setTitle("Video on this device")
+            .setMessage("Choose a local video. SoYes replaces playback in "+house.label(r.id)+" with its soundtrack, then delays the picture here.\n\nTry MP4 with stereo AAC. Protected video and other apps aren’t supported. Stay on this screen while watching.")
+            .setPositiveButton("Choose video",(d,i)->{
+                videoRoom=r.id;videoMembers=members;
+                try{
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("video/*").putExtra(Intent.EXTRA_LOCAL_ONLY,true),VIDEO);
+                }catch(ActivityNotFoundException e){info("Video sync","No document picker is installed.");}
+            }).setNegativeButton("Cancel",null).show();
     }
 
     @Override protected void onStart() {
@@ -307,6 +368,7 @@ public final class MainActivity extends Activity {
         main.postDelayed(refreshVolumes,5000);
     }
     @Override protected void onStop() {
+        if(delayTest!=null)delayTest.close();
         visible=false;
         if(tab==1)sonos.hide();
         if(tab==2)podcasts.hide();
@@ -317,6 +379,8 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
     @Override protected void onSaveInstanceState(Bundle out) {
+        out.putString("videoRoom",videoRoom);
+        if(videoMembers!=null)out.putStringArrayList("videoMembers",videoMembers);
         out.putString("request",awaitingId); out.putInt("tab",tab);
         super.onSaveInstanceState(out);
     }
@@ -342,6 +406,7 @@ public final class MainActivity extends Activity {
             if (empty) finder(); else mixer();
         }
         for (Fader f:faders) f.update();
+        listening.update(quietButton);
     }
     private String lastState="", lastAction="", lastClock="";
     private void audio() {
@@ -349,6 +414,11 @@ public final class MainActivity extends Activity {
         if (s!=null) starting=false;
         boolean running=s!=null, ready=house.leader()!=null && house.problem.isEmpty();
         boolean enabled=running || (ready && !starting && house.busy.isEmpty());
+        String syncLabel=running?"Measure speaker delay":"Sync a local video";
+        if(!syncLabel.contentEquals(syncAction.getText())){
+            syncAction.setText(syncLabel);syncAction.setContentDescription(syncLabel);
+        }
+        syncAction.setVisibility(enabled?View.VISIBLE:View.GONE);
         String kind=running?s.status:starting?"Starting":ready?"Ready":"Idle";
         if (!lastState.equals(kind)) {
             lastState=kind;
@@ -560,18 +630,7 @@ public final class MainActivity extends Activity {
             return;
         }
         if (!house.busy.isEmpty()) return;
-        List<String> ids=new ArrayList<>(), labels=new ArrayList<>();
-        for (Room r:house.rooms) if (r.id.equals(r.coordinator)) {
-            ids.add(r.id);
-            StringBuilder line=new StringBuilder(r.name);
-            for (Room other:house.rooms) if (other.coordinator.equals(r.id) && !other.id.equals(r.id))
-                line.append("  +  ").append(other.name);
-            labels.add(line.toString());
-        }
-        new AlertDialog.Builder(this).setTitle("Choose a room or group")
-                .setSingleChoiceItems(labels.toArray(new String[0]),ids.indexOf(house.selected),(d,i)->{
-                    house.choose(ids.get(i)); d.dismiss();
-                }).setNegativeButton("Cancel",null).show();
+        new GroupPicker(this,Sonos::now);
     }
     private void manual() {
         EditText ip=new EditText(this);
@@ -843,7 +902,7 @@ public final class MainActivity extends Activity {
                     }
                     break;
                 case 4:
-                    new AlertDialog.Builder(this).setTitle("SoYes 3.0.0")
+                    new AlertDialog.Builder(this).setTitle("SoYes 3.1.0")
                             .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nSoYes is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();
@@ -859,6 +918,8 @@ public final class MainActivity extends Activity {
                     b.append("\n\nMP3 stereo  ·  44.1 kHz  ·  192 kbps");
                     if (s!=null && s.server!=null) b.append(String.format(Locale.UK,"\n%.1f MB sent  ·  %s",s.server.bytesSent()/1e6,s.status));
                     if(s!=null && s.responseMs>=0)b.append("\nSpeaker response   ").append(s.responseMs).append(" ms\nThe bars reflect control request times. Audio buffering adds its own delay.");
+                    int delay=house.prefs.getInt("streamDelay:"+house.selected,-1);
+                    if(delay>=0)b.append("\nLast audio estimate   ").append(delay).append(" ms  ·  tap test");
                     b.append("\n\nUse a trusted home network. Guest networks and some VPNs block direct connections. Sonos needs UPnP enabled under Connection Security.");
                     info("Local network",b.toString());
                 }
@@ -929,6 +990,16 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
+        if(code==VIDEO){
+            if(result!=RESULT_OK||data==null||data.getData()==null)return;
+            if(!videoRoom.equals(house.selected)||StreamService.active!=null||house.leader()==null||videoMembers==null||
+                    !new HashSet<>(videoMembers).equals(new HashSet<>(Presets.members(house)))){
+                info("Video sync","The output changed. Select the room again.");return;
+            }
+            startActivity(new Intent(this,VideoActivity.class).setData(data.getData()).putExtra("room",videoRoom)
+                    .putStringArrayListExtra("members",videoMembers));
+            return;
+        }
         if(code==WaveformSettings.FOLDER || code==WaveformSettings.IMPORT){
             new WaveformSettings(this).result(code,result,data);return;
         }

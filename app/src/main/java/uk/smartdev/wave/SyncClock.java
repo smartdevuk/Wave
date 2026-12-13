@@ -1,0 +1,99 @@
+package uk.smartdev.wave;
+
+import java.util.Arrays;
+
+/** Timeline of encoded audio. The picture follows the audio expected to be
+ * audible now, including buffered pauses and seeks, not the decoder cursor. */
+final class SyncClock {
+    static final int MAX_DELAY=8000, RATE=44100, FRAME=1152;
+    private final long[] times=new long[384], pts=new long[384];
+    private final boolean[] playing=new boolean[384];
+    private int size,head;
+
+    static final class Picture {
+        final int ms;
+        final boolean moving;
+        Picture(int ms,boolean moving){this.ms=ms;this.moving=moving;}
+    }
+    synchronized void push(long tick,long position,boolean moving){
+        times[head]=tick;pts[head]=position;playing[head]=moving;
+        head=(head+1)%times.length;
+        size=Math.min(times.length,size+1);
+    }
+    synchronized Picture at(long now,int delay){
+        long wanted=now-clamp(delay);
+        for(int n=0;n<size;n++){
+            int i=(head+times.length-n-1)%times.length;
+            long age=wanted-times[i];
+            if(age<0)continue;
+            boolean active=playing[i]&&age<100;
+            return new Picture((int)(pts[i]+(playing[i]?Math.min(26,age):0)),active);
+        }
+        return new Picture(0,false);
+    }
+    static int clamp(int ms){return Math.max(0,Math.min(MAX_DELAY,ms));}
+
+    // An isolated cue permits delays longer than a beat interval. Use three
+    // trials, tolerate a stray tap and refuse inconsistent results.
+    static int estimate(int[] samples){
+        if(samples.length!=3)return -1;
+        int[] s=samples.clone();
+        Arrays.sort(s);
+        if(s[0]<90||s[2]>MAX_DELAY+500||Math.min(s[1]-s[0],s[2]-s[1])>280)return -1;
+        // Rough human reaction allowance. Always user-adjustable.
+        return clamp(Math.round((s[1]-180)/10f)*10);
+    }
+
+    static final class Cue {
+        private int sample;
+        private boolean active;
+        private long started=-1;
+        synchronized void arm(){sample=0;started=-1;active=true;}
+        synchronized void cancel(){active=false;started=-1;}
+        synchronized long start(){return started;}
+        // Only the stream gets a soft, tapered two-note pulse. No microphone.
+        synchronized void mix(short[] pcm,long now){
+            if(!active)return;
+            if(started<0)started=now;
+            for(int i=0;i<pcm.length;i+=2){
+                if(sample>=RATE/5){active=false;break;}
+                int k=sample%(RATE/10);
+                double env=Math.min(1,Math.min(k,RATE/10-k)/400.0);
+                short tone=(short)(4400*env*Math.sin(2*Math.PI*k*(sample<RATE/10?740:990)/RATE));
+                pcm[i]=pcm[i+1]=tone;
+                sample++;
+            }
+        }
+    }
+
+    /** Streaming linear sample-rate conversion. Keep the fractional phase and
+     * previous sample across codec output buffers, including mono input. */
+    static final class Converter {
+        final int rate,channels;
+        private int phase;
+        private int l,r;
+        private boolean first=true;
+        Converter(int rate,int channels){
+            if(rate<8000||rate>96000||channels<1||channels>2)throw new IllegalArgumentException("Choose a mono or stereo video.");
+            this.rate=rate;this.channels=channels;
+        }
+        short[] convert(short[] pcm){
+            if(pcm.length%channels!=0)throw new IllegalArgumentException("Incomplete PCM frame");
+            int capacity=(int)((long)pcm.length/channels*RATE/rate+8);
+            short[] out=new short[capacity*2];
+            int n=0;
+            for(int i=0;i<pcm.length;i+=channels){
+                int nextL=pcm[i],nextR=pcm[i+channels-1];
+                if(first){l=nextL;r=nextR;first=false;}
+                while(phase<RATE){
+                    out[n++]=(short)(l+(long)(nextL-l)*phase/RATE);
+                    out[n++]=(short)(r+(long)(nextR-r)*phase/RATE);
+                    phase+=rate;
+                }
+                phase-=RATE;
+                l=nextL;r=nextR;
+            }
+            return n==out.length?out:Arrays.copyOf(out,n);
+        }
+    }
+}
