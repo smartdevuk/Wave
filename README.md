@@ -82,7 +82,9 @@ Chart matching happens on your phone. Chart providers don’t receive your track
 
 ## Build and test
 
-On Linux, use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Python 3, zip and FFmpeg. Set `ANDROID_HOME` to your SDK directory. The first step restores verified thumbnail assets from a release APK in this repository.
+**Build from source without an old APK.** With JDK 17 or 21 and Python 3.9+, run `python3 tools/prepare_source.py out/source`. The helper recompiles the included Jump3r sources and prepares a new directory without the optional album thumbnails. It works from a Git checkout or an extracted source ZIP. [Build the standalone copy](GUIDE.md#standalone-source-build).
+
+**Build with the same fallback covers as the release.** On Linux, use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Python 3, zip and FFmpeg. Set `ANDROID_HOME` to your SDK directory. The first step restores verified thumbnails from a release APK in this repository.
 
 ```sh
 python3 tools/fetch_covers.py

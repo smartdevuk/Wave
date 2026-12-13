@@ -282,7 +282,9 @@ The app uses Wi-Fi or Ethernet with a private IPv4 address. Discovery sends SSDP
 
 ## Building
 
-On Linux, use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Python 3 and zip. Set `ANDROID_HOME` to the SDK directory or provide `ANDROID_JAR` and `BUILD_TOOLS` directly. The command-line build uses the included encoder. Both build routes need the 100 thumbnail assets. The Python helper checks their SHA-256 hashes and tries the APK in `downloads` first. It needs curl and internet access only for verified images missing from both that APK and the asset folder.
+On Linux, use JDK 21, Android SDK Platform 35, Build Tools 35.0.0, Python 3 and zip. Set `ANDROID_HOME` to the SDK directory or provide `ANDROID_JAR` and `BUILD_TOOLS` directly. The command-line build uses the included encoder.
+
+The 100 fallback album thumbnails are optional. For the same covers as the published APK, run the first command below. It verifies their SHA-256 hashes and tries the existing APK in `downloads` first. It uses curl and internet access only for missing images. For a build with the encoder compiled from source and no fallback thumbnails, use the [standalone route](#standalone-source-build).
 
 ```sh
 python3 tools/fetch_covers.py
@@ -300,6 +302,20 @@ For the side-by-side ID, run `SOYES_PREVIEW=1 ./build-local.sh unsigned` or `gra
 
 The project includes Android Studio files for AGP 8.7.3 and Gradle 8.9. Use a local Gradle installation. Android Studio’s debug key is independent of the published APK signature.
 
+### Standalone source build
+
+Use Python 3.9 or later with `javac` and `jar` from JDK 17 or 21 on PATH. The helper checks the supplied Jump3r source archive, compiles the 71 Java files used by the app and writes a fresh project. Run these commands in a checkout or an extracted source archive with Gradle 8.9 and the Android SDK described above.
+
+```sh
+python3 tools/prepare_source.py out/source
+cd out/source
+gradle -PsoyesPreview :app:assembleRelease
+```
+
+The result is `app/build/outputs/apk/release/app-release-unsigned.apk` inside the new directory. Sign it with your own Android key for a test device. A self-signed build cannot update the published preview. Choose a different output directory each time. The helper refuses to overwrite an existing one. To modify or relink the encoder yourself, see the [library instructions](third-party/README.md).
+
+This route uses no prior APK, precompiled encoder or downloaded album thumbnails. The app can still use artwork from your own library and the optional online lookup. Turn off **Online album artwork** if you want local artwork only. A first Gradle build needs its dependencies. Add `--offline` if they are cached, or run `SOYES_PREVIEW=1 bash build-local.sh unsigned` on Linux with JDK 21 and the SDK tools. Fonts, artwork and chart data retain their separate terms.
+
 ## Verification
 
 ```sh
@@ -309,7 +325,7 @@ python3 tests/test_waveforms.py
 gradle :app:testDebugUnitTest :app:lintDebug
 ```
 
-The first command needs JDK 17 or 21, Python 3 and FFmpeg. It runs local tests for Sonos requests and responses, discovery, malformed XML, grouping, mixes, batch queuing, MP3 decoding and HTTP streaming. The relay tests check byte ranges, concurrent requests, reconnects, speaker isolation and a paced transfer.
+The first command needs JDK 17 or 21, Python 3 and FFmpeg. It runs local tests for Sonos requests and responses, discovery, malformed XML, grouping, mixes, batch queuing, MP3 decoding and HTTP streaming. The relay tests check byte ranges, concurrent requests, reconnects, speaker isolation and a paced transfer. Skip the thumbnail check in a standalone copy.
 
 The Android 15 Robolectric tests use simulated Wi-Fi, services and HTTP responses. Each test class runs separately because some install a process-wide URL handler. Coverage includes the following areas.
 
