@@ -6,7 +6,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 **Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
-**[Download SoYes 3.3.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.3.0/SoYes-3.3.0.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
+**[Download SoYes 3.3.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.3.0/SoYes-3.3.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
 
 [Windows](https://github.com/smartdevuk/SoYes) · [macOS](https://github.com/smartdevuk/SoYes-Mac) · [Linux and Chromebook](https://github.com/smartdevuk/SoYes-Linux)
 
