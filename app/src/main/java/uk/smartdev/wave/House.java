@@ -273,6 +273,12 @@ final class House {
     }
     static String detail(Exception e) {
         String m = e.getMessage();
+        if(e instanceof java.net.SocketTimeoutException)
+            return "The speaker took too long to reply. Check that it’s on the same Wi-Fi and search again.";
+        if(e instanceof java.net.SocketException || (m!=null &&
+                (m.contains("ENETUNREACH") || m.contains("EHOSTUNREACH") || m.contains("ENETDOWN") ||
+                 m.contains("ECONNREFUSED") || m.contains("ENODEV"))))
+            return "Join the same Wi-Fi as your Sonos speakers, then search again. Guest Wi-Fi may block access.";
         if (m==null || m.length()>180 || !(e instanceof IOException)) return "Could not connect to Sonos. Check your Wi-Fi and retry.";
         return m;
     }
