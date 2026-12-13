@@ -6,7 +6,9 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
@@ -22,7 +24,9 @@ final class DelayTest {
     private final Activity activity;
     private final BooleanSupplier connected;
     private final IntConsumer accept;
-    private final TextView caption,action;
+    private final TextView caption,action,check,earlier,later;
+    private final LinearLayout adjust;
+    private int offset;
     private final AlertDialog dialog;
     private final Runnable expired=()->reset("No tap received. Check the volume and try again.");
 
@@ -35,18 +39,67 @@ final class DelayTest {
         caption.setLineSpacing(px(a,3),1);
         caption.setText("Pause other audio and check your volume. Listen for a soft double note from Sonos. Tap as soon as you hear it, three times. No microphone is used.");
         panel.addView(caption);
-        action=new TextView(a);action.setTextSize(17);action.setTextColor(MINT);action.setGravity(Gravity.CENTER);
-        action.setBackgroundColor(SELECTED);
-        action.setText("Play first cue");
-        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,px(a,76));params.topMargin=px(a,18);
+        check=button("Check timing");check.setVisibility(View.GONE);
+        check.setOnClickListener(v->compare());
+        LinearLayout.LayoutParams preview=new LinearLayout.LayoutParams(-1,px(a,56));preview.topMargin=px(a,12);
+        panel.addView(check,preview);
+        earlier=button("Earlier");later=button("Later");
+        earlier.setOnClickListener(v->change(-50));later.setOnClickListener(v->change(50));
+        earlier.setContentDescription("Show the pulse 50 milliseconds earlier");
+        later.setContentDescription("Show the pulse 50 milliseconds later");
+        adjust=new LinearLayout(a);
+        adjust.setVisibility(View.GONE);
+        for(TextView t:new TextView[]{earlier,later}){
+            t.setBackgroundColor(TILE);
+            LinearLayout.LayoutParams move=new LinearLayout.LayoutParams(0,px(a,48),1);
+            move.setMargins(t==later?px(a,8):0,px(a,10),0,0);adjust.addView(t,move);
+        }
+        panel.addView(adjust);
+        action=button("Play first cue");
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,px(a,64));params.topMargin=px(a,14);
         panel.addView(action,params);
-        dialog=new AlertDialog.Builder(a).setTitle("Measure speaker delay").setView(panel).setNegativeButton("Cancel",null).create();
-        dialog.setOnDismissListener(d->{cue.cancel();handler.removeCallbacksAndMessages(null);});
+        ScrollView scroll=new ScrollView(a);scroll.addView(panel);
+        dialog=new AlertDialog.Builder(a).setTitle("Measure speaker delay").setView(scroll).setNegativeButton("Cancel",null).create();
+        dialog.setOnDismissListener(d->cancelTimers());
         action.setOnClickListener(v->tap());
         dialog.show();
     }
+    private TextView button(String label){
+        TextView b=new TextView(activity);b.setText(label);b.setTextSize(17);b.setTextColor(MINT);
+        b.setFocusable(true);b.setGravity(Gravity.CENTER);b.setBackgroundColor(SELECTED);
+        return b;
+    }
+    private void change(int delta){
+        offset=SyncClock.clamp(offset+delta);
+        earlier.setEnabled(offset>0);later.setEnabled(offset<SyncClock.MAX_DELAY);
+        earlier.setAlpha(earlier.isEnabled()?1f:.42f);later.setAlpha(later.isEnabled()?1f:.42f);
+        action.setText("Use "+offset+" ms");
+    }
+    private void compare(){
+        if(!connected.getAsBoolean()){reset("Wait for the speaker to connect.");return;}
+        check.setEnabled(false);check.setText("Listen…");earlier.setEnabled(false);later.setEnabled(false);
+        action.setEnabled(false);cue.arm();
+        long timeout=SystemClock.elapsedRealtime()+1000;
+        // Use the actual first PCM frame, including its wait for the encoder thread.
+        handler.post(new Runnable(){
+            public void run(){
+                if(!dialog.isShowing())return;
+                long now=SystemClock.elapsedRealtime(),start=cue.start();
+                if(!connected.getAsBoolean()||(start<0&&now>timeout)){reset("Check the speaker and try again.");return;}
+                if(start<0){handler.postDelayed(this,12);return;}
+                if(now<start+offset){handler.postDelayed(this,start+offset-now);return;}
+                check.setBackgroundColor(MINT);check.setTextColor(DEEP);check.setText("Now");
+                handler.postDelayed(()->{
+                    check.setBackgroundColor(SELECTED);check.setTextColor(MINT);check.setText("Check timing");
+                    check.setEnabled(true);action.setEnabled(true);change(0);
+                },550);
+            }
+        });
+    }
     private void reset(String note){
         n=0;waiting=false;cue.cancel();handler.removeCallbacksAndMessages(null);
+        adjust.setVisibility(View.GONE);check.setVisibility(View.GONE);
+        action.setOnClickListener(v->tap());
         caption.setText(note);action.setText("Try again");action.setEnabled(true);
     }
     private void emit(){
@@ -71,10 +124,13 @@ final class DelayTest {
         }
         int value=SyncClock.estimate(trials);
         if(value<0){reset("Those taps were too far apart. Check the room and try again.");return;}
-        caption.setText("About "+value+" ms, allowing for reaction time. Speaker buffering can change. Adjust by ear if needed.");
-        action.setText("Use "+value+" ms");
+        caption.setText("Check by ear. The button should light up with the first note. If you see it first, tap Later. If you hear it first, tap Earlier.");
+        offset=value;change(0);
+        adjust.setVisibility(View.VISIBLE);check.setVisibility(View.VISIBLE);
+        check.setEnabled(true);check.setText("Check timing");
         action.setEnabled(true);
-        action.setOnClickListener(v->{dialog.dismiss();accept.accept(value);});
+        action.setOnClickListener(v->{close();accept.accept(offset);});
     }
-    void close(){dialog.dismiss();}
+    private void cancelTimers(){cue.cancel();handler.removeCallbacksAndMessages(null);}
+    void close(){cancelTimers();dialog.setOnDismissListener(null);dialog.dismiss();}
 }

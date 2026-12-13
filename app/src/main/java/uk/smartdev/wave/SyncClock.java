@@ -33,6 +33,31 @@ final class SyncClock {
     }
     static int clamp(int ms){return Math.max(0,Math.min(MAX_DELAY,ms));}
 
+    // Time between releasing a decoded video frame and Android latching
+    // it. Keep this separate from the user's speaker delay. Different
+    // screens, refresh rates and decoders have different presentation costs.
+    static final class Display {
+        private final long[] stamp=new long[12],submitted=new long[12];
+        private int index;
+        private double latency=24;
+        synchronized void submit(long ptsUs,long now){
+            stamp[index]=ptsUs;submitted[index]=now;
+            index=(index+1)%stamp.length;
+        }
+        synchronized void shown(long ptsUs,long now){
+            for(int n=0;n<stamp.length;n++){
+                int i=(index+stamp.length-1-n)%stamp.length;
+                if(ptsUs!=stamp[i]||submitted[i]==0)continue;
+                long elapsed=now-submitted[i];
+                submitted[i]=0;
+                // Ignore stale callbacks, including a surface coming back after a stall.
+                if(elapsed>=0&&elapsed<100)latency+=.18*(elapsed-latency);
+                return;
+            }
+        }
+        synchronized int lead(){return Math.max(0,Math.min(60,(int)Math.round(latency)));}
+    }
+
     // An isolated cue permits delays longer than a beat interval. Use three
     // trials, tolerate a stray tap and refuse inconsistent results.
     static int estimate(int[] samples){

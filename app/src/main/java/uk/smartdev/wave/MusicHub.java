@@ -137,10 +137,18 @@ final class MusicHub {
         TextView heading=a.title("Quick Play",20);
         a.button(heading,"How quick play works",v->a.info("Quick Play","Tap a mix to shuffle up to 24 tracks. Hold it to preview the mix and save it to a playlist.\n\nTap the timer to fit whole songs into 10 to 60 minutes. SoYes uses track lengths in your library. Crossfade, repeats and changes to the queue can affect the finish time.\n\nSoYes uses genres, artists, album names and song titles in your library. Christmas appears in December and Summer from June to August."));
         a.flex(title,heading,WRAP_CONTENT);
-        Icon timer=new Icon(a,"timer",MINT,20);
+        LinearLayout timer=a.row();
+        android.content.res.Configuration layout=a.getResources().getConfiguration();
+        boolean label=(layout.screenWidthDp-(a.wide?360:0))/layout.fontScale>=385;
+        a.add(timer,new Icon(a,"timer",MINT,18),22,22);
+        if(label){
+            a.gap(timer,3);
+            timer.addView(a.label("Fit to time",14,MINT));
+        }
+        timer.setPadding(a.dp(8),0,a.dp(12),0);
         timer.setBackground(a.touch(0,0,20));
         a.button(timer,"Fit a mix to time",v->timed());
-        a.add(title,timer,44,40);
+        a.add(title,timer,WRAP_CONTENT,44);
         List<String> names=QuickMix.names(Calendar.getInstance().get(Calendar.MONTH)+1);
         // Keep all six tiles on screen. Move shuffle-all to the header when a seasonal mix is available.
         if(names.size()>6){

@@ -250,6 +250,15 @@ public class ShowcaseTest {
             call(music,"redraw");
             assertNotNull(action(a.getWindow().getDecorView(),"Shuffle Rock"));
             capture("music");
+            assertTrue(action(a.getWindow().getDecorView(),"Fit a mix to time").performClick());
+            AlertDialog length=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(length.isShowing());
+            assertEquals(8,length.getListView().getCount());
+            length.getListView().performItemClick(null,1,1);
+            AlertDialog style=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(style.isShowing());
+            assertEquals("All songs",style.getListView().getItemAtPosition(0));
+            style.dismiss();length.dismiss();
             call(music.hub,"openEditor",playlist);
             capture("playlist");
         }

@@ -5,6 +5,23 @@ import java.util.Arrays;
 import java.util.Random;
 
 public class SyncClockTest {
+    @Test public void textureTimingRejectsStaleSamplesAndTracksDisplayChanges(){
+        SyncClock.Display d=new SyncClock.Display();
+        assertEquals(24,d.lead());
+        for(int i=0;i<50;i++){
+            d.submit(i*40000L,1000+i*40);
+            d.shown(i*40000L,1040+i*40);
+        }
+        assertEquals(40,d.lead());
+        d.submit(3000000,5000);d.shown(3000000,9000);
+        d.shown(123456,9200);
+        assertEquals(40,d.lead());
+        for(int i=0;i<50;i++){
+            d.submit(i*40000L,10000+i*40);
+            d.shown(i*40000L,10012+i*40);
+        }
+        assertEquals(12,d.lead());
+    }
     @Test public void pictureFollowsWhatHasLeftTheSpeaker(){
         SyncClock c=new SyncClock();
         for(int i=0;i<180;i++)c.push(i*26,i*26,true);

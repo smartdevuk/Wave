@@ -5,8 +5,6 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
-import android.media.AudioManager;
-import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
@@ -19,9 +17,8 @@ import static android.view.ViewGroup.LayoutParams.*;
  * soundtrack from a private, single-speaker relay while this window is visible. */
 public final class VideoActivity extends Activity {
     private final Handler main=new Handler(Looper.getMainLooper());
-    private VideoView screen;
+    private VideoFrames screen;
     private VideoAudio audio;
-    private MediaPlayer picture;
     private SeekBar progress;
     private TextView play,offset,time,measure;
     private LinearLayout controls;
@@ -29,7 +26,6 @@ public final class VideoActivity extends Activity {
     private String key;
     private int delay,duration;
     private boolean dragging,prepared,failed;
-    private long lastCorrection;
     private final Runnable update=this::sync;
 
     static String setting(String id){return "pictureDelay1:"+id;}
@@ -54,7 +50,7 @@ public final class VideoActivity extends Activity {
         if(failed||isFinishing())return;
         failed=true;main.removeCallbacks(update);
         if(audio!=null)audio.close();
-        if(picture!=null)try{picture.pause();}catch(Exception ignored){}
+        if(screen!=null)screen.close();
         new AlertDialog.Builder(this).setTitle("Video sync").setMessage(message)
             .setPositiveButton("Close",(d,i)->finish()).setOnCancelListener(d->finish()).show();
     }
@@ -76,8 +72,17 @@ public final class VideoActivity extends Activity {
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
         });
-        screen=new VideoView(this);
-        screen.setAudioFocusRequest(AudioManager.AUDIOFOCUS_NONE);
+        screen=new VideoFrames(this,file,new VideoFrames.Listener(){
+            @Override public void failed(){fail("Android cannot play this video. Try a local MP4 with stereo AAC.");}
+            @Override public void prepared(int length){
+                if(isFinishing()||failed)return;
+                if(audio==null){
+                    duration=length;prepared=true;progress.setMax(duration);
+                    audio=new VideoAudio(VideoActivity.this,file,lead,phone,duration,getIntent().getStringArrayListExtra("members"));
+                    screen.follow(audio,delay);audio.start();main.post(update);
+                }else screen.follow(audio,delay);
+            }
+        });
         root.addView(screen,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT,Gravity.CENTER));
         controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);
         controls.setBackgroundColor(0xf2090c11);controls.setPadding(dp(10),dp(6),dp(10),dp(12));
@@ -109,17 +114,6 @@ public final class VideoActivity extends Activity {
         setContentView(root);
         root.setOnClickListener(v->controls.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
         controls.setClickable(true);
-        screen.setOnErrorListener((mp,what,extra)->{fail("Android cannot play this video. Try a local MP4 with stereo AAC.");return true;});
-        screen.setOnPreparedListener(mp->{
-            mp.setVolume(0,0);
-            if(isFinishing()||failed||audio!=null)return;
-            duration=mp.getDuration();
-            if(duration<=0||mp.getVideoWidth()<=0){fail("Choose a local video with a known length.");return;}
-            picture=mp;prepared=true;progress.setMax(duration);
-            audio=new VideoAudio(this,file,lead,phone,duration,getIntent().getStringArrayListExtra("members"));
-            audio.start();main.post(update);
-        });
-        screen.setVideoURI(file);
     }
     private String clock(int ms){return String.format(Locale.UK,"%d:%02d",ms/60000,(ms/1000)%60);}
     private void showDelay(){
@@ -127,12 +121,9 @@ public final class VideoActivity extends Activity {
         offset.setContentDescription("Picture delay "+delay+" milliseconds. Set delay.");
     }
     private void adjust(int value){
-        delay=SyncClock.clamp(value);showDelay();lastCorrection=0;
+        delay=SyncClock.clamp(value);showDelay();
         House.get(this).prefs.edit().putInt(key,delay).apply();
-        if(picture!=null&&audio!=null&&audio.ready){
-            SyncClock.Picture p=audio.timeline.at(SystemClock.elapsedRealtime(),delay);
-            try{picture.seekTo(p.ms,MediaPlayer.SEEK_CLOSEST);}catch(IllegalStateException ignored){}
-        }
+        if(screen!=null)screen.follow(audio,delay);
     }
     private void fineTune(){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
@@ -170,17 +161,7 @@ public final class VideoActivity extends Activity {
                     !audio.playing&&p.moving?"Playing buffered audio…":audio.room.name;
             time.setText(hint+"   ·   "+clock(p.ms)+" / "+clock(duration));
         }
-        try{
-            boolean moving=ready&&p.moving&&p.ms<duration-80;
-            if(!moving&&picture.isPlaying())picture.pause();
-            int drift=Math.abs(picture.getCurrentPosition()-p.ms);
-            if(ready&&drift>160&&now-lastCorrection>1100){
-                picture.seekTo(Math.min(p.ms,duration-1),MediaPlayer.SEEK_CLOSEST);
-                lastCorrection=now;
-            }
-            if(moving&&!picture.isPlaying())picture.start();
-        }catch(IllegalStateException e){fail("Video playback stopped. Reopen the file to reconnect.");return;}
-        main.postDelayed(update,65);
+        main.postDelayed(update,150);
     }
     @Override protected void onPause(){
         if(test!=null)test.close();
@@ -193,8 +174,7 @@ public final class VideoActivity extends Activity {
     private void release(){
         prepared=false;main.removeCallbacksAndMessages(null);
         if(audio!=null){audio.close();audio=null;}
-        if(screen!=null)screen.stopPlayback();
-        picture=null;
+        if(screen!=null)screen.close();
     }
     @Override protected void onDestroy(){release();super.onDestroy();}
 }

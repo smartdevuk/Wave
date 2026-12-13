@@ -78,19 +78,49 @@ public final class MovieSmoke extends Instrumentation {
                 audio.jump(5200);
                 await(()->Math.abs(point().ms-5200)<40,"seek");
                 audio.playing=true;
-                await(()->point().ms>6300,"resume");
-                java.lang.reflect.Field picture=VideoActivity.class.getDeclaredField("picture");picture.setAccessible(true);
-                AtomicInteger pos=new AtomicInteger();
-                runOnMainSync(()->{
-                    try{pos.set(((android.media.MediaPlayer)picture.get(player)).getCurrentPosition());}
-                    catch(Exception e){error=e;}
-                });
-                int drift=Math.abs(pos.get()-point().ms);
-                if(drift>420)throw new AssertionError("Muted video cursor error "+drift);
+                await(()->point().ms>6300&&point().moving,"resume");
+                java.lang.reflect.Field picture=VideoActivity.class.getDeclaredField("screen");picture.setAccessible(true);
+                VideoFrames screen=(VideoFrames)picture.get(player);
+                int startFrames=screen.rendered();
+                // Sample both cursors on the same thread at the same instant.
+                // Include a sustained interval after the discontinuity.
+                int[] errors=new int[20];
+                for(int n=0;n<errors.length;n++) {
+                    int i=n;
+                    runOnMainSync(()->{
+                        try{
+                            int shown=screen.displayedMillis();
+                            errors[i]=shown-point().ms;
+                        } catch(Exception e){error=e;}
+                    });
+                    if(error!=null)throw new AssertionError(error);
+                    Thread.sleep(110);
+                }
+                int frames=screen.rendered()-startFrames;
+                result.putInt("renderedFrames",frames);
+                result.putString("cursorDeltaMs",Arrays.toString(errors));
+                if(frames<25)throw new AssertionError("Too few frames presented "+frames);
+                for(int n=0;n<errors.length;n++)errors[n]=Math.abs(errors[n]);
+                Arrays.sort(errors);
+                int drift=errors[errors.length/2],worst=errors[errors.length-1];
+                if(drift>80||worst>210)throw new AssertionError("Player drift median "+drift+", peak "+worst);
+                // A backwards seek while playing should change the screen
+                // only when the queued sound reaches that earlier point.
+                audio.jump(1200);
+                Thread.sleep(180);
+                if(screen.displayedMillis()<6000)throw new AssertionError("Picture jumped ahead of the buffer");
+                await(()->point().ms<3000&&Math.abs(screen.displayedMillis()-point().ms)<100,"seek back");
+                audio.playing=false;
+                Thread.sleep(850);
+                await(()->!point().moving,"paused frame");
+                int held=screen.displayedMillis();
+                Thread.sleep(310);
+                if(held!=screen.displayedMillis()||Math.abs(held-point().ms)>65)
+                    throw new AssertionError("Picture failed to hold at paused time "+held+" vs "+point().ms);
                 runOnMainSync(player::finish);
                 await(()->stopped,"stop");
                 if(bytes.get()<64000)throw new AssertionError("No stream");
-                result.putString("stream","PASS connection, cue, play, pause, seek, resume, video and stop. Received "+bytes.get()+" bytes. Player cursor difference "+drift+" ms.");
+                result.putString("stream","PASS connection, cue, play, pause, seek, resume, video and stop. Received "+bytes.get()+" bytes. Median player cursor difference "+drift+" ms, peak "+worst+" ms.");
             }
         }catch(Throwable e){result.putString("failure",android.util.Log.getStackTraceString(e));}
         finally{
