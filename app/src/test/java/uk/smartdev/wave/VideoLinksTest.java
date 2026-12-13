@@ -4,39 +4,29 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class VideoLinksTest {
-    @Test public void searchIsEncodedAndLinksAreCanonical(){
-        assertEquals(VideoLinks.HOME,VideoLinks.address("  "));
-        assertEquals(VideoLinks.HOME+"results?search_query=a+%26+b",VideoLinks.address("a & b"));
-        String id="AbC41_d-j6l";
-        for(String link:new String[]{"https://youtu.be/"+id+"?si=hint","m.youtube.com/shorts/"+id,
-                "www.youtube.com/watch?t=80&v="+id,"https://youtube.com/live/"+id})
-            assertEquals(VideoLinks.WATCH+id,VideoLinks.address(link));
-        for(String input:new String[]{"https://notyoutube.com/watch?v="+id,"file:///etc/a",
-                "https://youtu.be/a","https://user@youtube.com/watch?v="+id,"https://youtube.com:123/watch?v="+id,
-                "https://youtu.be/"+id+"/bad","//youtube.com/","a\nb"})
-            assertNull(input,VideoLinks.address(input));
+    private static final String ID="AbC41_d-j6l";
+    @Test public void typedSearchOrPastedLink(){
+        assertNull(VideoLinks.parse("  "));
+        assertEquals("a & b",VideoLinks.parse("  a & b ").query);
+        for(String link:new String[]{"https://youtu.be/"+ID+"?si=hint","m.youtube.com/shorts/"+ID,
+                "www.youtube.com/watch?t=80&v="+ID,"https://youtube.com/live/"+ID,
+                "music.youtube.com/watch?v="+ID,"https://www.youtube-nocookie.com/embed/"+ID})
+            assertEquals(ID,VideoLinks.parse(link).id);
+        for(String input:new String[]{"https://notyoutube.com/watch?v="+ID,"file:///etc/a",
+                "https://youtu.be/a","https://user@youtube.com/watch?v="+ID,"https://youtube.com:123/watch?v="+ID,
+                "https://youtu.be/"+ID+"/bad","//youtube.com/","a\nb","javascript:alert(1)","intent://abc",
+                "https://youtube.com.example/watch?v="+ID,"https://youtube.com\\@example.org/"+ID})
+            assertNull(input,VideoLinks.parse(input));
     }
-
-    @Test public void onlyPlaybackOriginsGetAPort(){
-        assertEquals("https://m.youtube.com",VideoLinks.origin(VideoLinks.HOME+"results?search_query=music"));
-        assertEquals("https://www.youtube.com",VideoLinks.origin("https://www.youtube.com/watch?v=aaaaaaaaaaa"));
-        for(String host:new String[]{"consent.google.com","consent.youtube.com"}){
-            String page="https://"+host+"/m";
-            assertTrue(VideoLinks.canOpen(page));assertNull(VideoLinks.origin(page));
-        }
-        for(String url:new String[]{null,"about:blank","//m.youtube.com","http://www.youtube.com/watch",
-                "https://m.youtube.com.fake.test/","https://a@m.youtube.com/","https://youtube.com:8443/",
-                "https://youtube.com@other.test/","file:///etc/hosts","javascript:alert(1)","intent://youtube.com",
-                "https://accounts.google.com","https://consent.google.com.example/","https://m.youtube.com\\@elsewhere.org/"}){
-            assertNull(VideoLinks.origin(url));assertFalse(VideoLinks.canOpen(url));
-        }
-    }
-    @Test public void sharedTextOnlyPrefillsCanonicalVideoAddresses(){
-        String expected=VideoLinks.WATCH+"AbC41_d-j6l";
-        assertEquals(expected,VideoLinks.shared("A title\nhttps://youtu.be/AbC41_d-j6l?si=abc"));
-        assertEquals(expected,VideoLinks.shared("https://www.youtube.com/watch?v=AbC41_d-j6l&t=3"));
+    @Test public void sharedTextKeepsOnlyIdentityAndTime(){
+        String expected=VideoLinks.WATCH+ID;
+        assertEquals(expected,VideoLinks.shared("A title\nhttps://youtu.be/"+ID+"?si=abc"));
+        assertEquals(expected+"?t=3",VideoLinks.shared("https://www.youtube.com/watch?v="+ID+"&t=3&list=example"));
+        assertEquals(expected+"?t=3723",VideoLinks.shared("https://youtu.be/"+ID+"#t=1h2m3s"));
+        assertEquals(expected+"?t=81",VideoLinks.shared("https://youtu.be/"+ID+"?start=81"));
+        assertEquals(expected,VideoLinks.shared("https://youtu.be/"+ID+"?t=bad"));
         assertNull(VideoLinks.shared("A search query"));
-        assertNull(VideoLinks.shared("https://another.test/AbC41_d-j6l"));
+        assertNull(VideoLinks.shared("https://another.test/"+ID));
         assertNull(VideoLinks.shared("https://youtu.be/bad"));
         assertNull(VideoLinks.shared(null));
     }

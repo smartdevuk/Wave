@@ -15,7 +15,7 @@ import java.util.Locale;
 import static uk.smartdev.wave.Instruments.*;
 import static android.view.ViewGroup.LayoutParams.*;
 
-/** Local videos only. The phone shows the muted picture. Sonos pulls the
+/** The phone shows the muted picture for both local and online videos. Sonos pulls the
  * soundtrack from a private, single-speaker relay while this window is visible. */
 public final class VideoActivity extends Activity {
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -32,8 +32,13 @@ public final class VideoActivity extends Activity {
     };
     private LinearLayout controls;
     private DelayTest test;
-    private String key;
-    private int delay,duration;
+    private String key,problem="";
+    private int delay,duration,maximum=SyncClock.MAX_DELAY;
+    private YouTube.Movie movie;
+    private Thread opening;
+    private boolean startWhenReady,measureWhenReady,released;
+    private ScrollView confirm;
+    private TextView startOnline,measureOnline;
     private boolean dragging,prepared,failed;
     private final Runnable update=this::sync;
     private final Runnable clearHint=()->hint.setVisibility(View.GONE);
@@ -66,13 +71,22 @@ public final class VideoActivity extends Activity {
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width>0?dp(width):0,dp(48),width>0?0:1);
         p.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(v,p);
     }
-    private void fail(String message){
+    private void fail(String message){fail(message,false);}
+    private void fail(String message,boolean retry){
         if(failed||isFinishing())return;
-        failed=true;main.removeCallbacks(update);
+        failed=true;problem=message;main.removeCallbacks(update);
         if(audio!=null)audio.close();
         if(screen!=null)screen.close();
-        new AlertDialog.Builder(this).setTitle("Video sync").setMessage(message)
-            .setPositiveButton("Close",(d,i)->finish()).setOnCancelListener(d->finish()).show();
+        AlertDialog.Builder dialog=new AlertDialog.Builder(this)
+            .setTitle(getIntent().hasExtra("youtube")?"YouTube":"Video sync").setMessage(message)
+            .setOnCancelListener(d->finish());
+        if(retry){
+            // Resolve afresh, revalidate the group and ask for confirmation again.
+            dialog.setNegativeButton("Back",(d,i)->finish()).setPositiveButton("Try again",(d,i)->{
+                startActivity(new Intent(getIntent()).setFlags(0));finish();
+            });
+        }else dialog.setPositiveButton("Close",(d,i)->finish());
+        dialog.show();
     }
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
@@ -80,12 +94,43 @@ public final class VideoActivity extends Activity {
         Sonos.Room lead=h.leader();
         Uri file=getIntent().getData();
         String phone=House.local(this);
+        VideoLinks target=VideoLinks.parse(getIntent().getStringExtra("youtube"));
+        boolean online=target!=null&&target.id!=null;
         if(lead==null||!lead.id.equals(getIntent().getStringExtra("room"))||
-                !Sonos.privateIp(phone)||file==null||(!"content".equals(file.getScheme())&&!testClip(this).equals(file))||StreamService.active!=null){
+                !Sonos.privateIp(phone)||(!online&&(file==null||(!"content".equals(file.getScheme())&&!testClip(this).equals(file))))||StreamService.active!=null){
             fail("Choose the room again and check Wi-Fi.");return;
         }
-        key=setting(lead.id);
-        delay=SyncClock.clamp(h.prefs.getInt(key,1800));
+        key=online?YouTube.setting(lead.id):setting(lead.id);
+        if(online)maximum=YouTube.MAX_DELAY;
+        delay=Math.min(maximum,SyncClock.clamp(h.prefs.getInt(key,h.prefs.getInt(setting(lead.id),1800))));
+        if(online){
+            load(target,lead,phone);
+        }else build(file,lead,phone);
+    }
+    private void load(VideoLinks target,Sonos.Room lead,String phone){
+        LinearLayout wait=new LinearLayout(this);
+        wait.setBackgroundColor(DARK);wait.setGravity(Gravity.CENTER);wait.setOrientation(LinearLayout.VERTICAL);
+        ProgressBar spinner=new ProgressBar(this);
+        wait.addView(spinner,dp(40),dp(40));
+        wait.addView(label("Opening YouTube video…",16,INK),MATCH_PARENT,dp(70));
+        wait.addView(button("Cancel",false,this::finish),dp(150),dp(48));
+        setContentView(wait);
+        int max=getResources().getConfiguration().smallestScreenWidthDp>=600?1080:720;
+        opening=new Thread(()->{
+            try{
+                YouTube.Movie resolved=YouTube.open(target,max);
+                main.post(()->{
+                    if(released||isFinishing())return;
+                    movie=resolved;
+                    build(null,lead,phone);
+                });
+            }catch(Exception problem){
+                main.post(()->{if(!released)fail(YouTube.explain(problem),YouTube.canRetry(problem));});
+            }
+        },"SoYes open video");
+        opening.start();
+    }
+    private void build(Uri file,Sonos.Room lead,String phone){
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         FrameLayout root=new FrameLayout(this){
             @Override public boolean onTouchEvent(MotionEvent e){
@@ -98,15 +143,20 @@ public final class VideoActivity extends Activity {
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
         });
-        screen=new VideoFrames(this,file,new VideoFrames.Listener(){
-            @Override public void failed(){fail("Android cannot play this video. Try a local MP4 with stereo AAC.");}
+        screen=new VideoFrames(this,file,movie==null?null:movie.video,new VideoFrames.Listener(){
+            @Override public void failed(){
+                fail(movie==null?"Android cannot play this video. Try a local MP4 with stereo AAC.":
+                    "The video stopped loading. Check your connection or try a different video.",movie!=null&&audio==null);
+            }
             @Override public void prepared(int length){
-                if(isFinishing()||failed)return;
-                if(audio==null){
-                    duration=length;prepared=true;progress.setMax(duration);
-                    audio=new VideoAudio(VideoActivity.this,file,lead,phone,duration,getIntent().getStringArrayListExtra("members"));
-                    screen.follow(audio,delay);audio.start();main.post(update);
-                }else screen.follow(audio,delay);
+                if(isFinishing()||released||failed)return;
+                duration=length;progress.setMax(duration);
+                if(audio!=null){screen.follow(audio,delay);return;}
+                if(movie==null)connect(file,lead,phone,false);
+                else {
+                    startOnline.setEnabled(true);measureOnline.setEnabled(true);
+                    startOnline.setText("Play on "+lead.name);
+                }
             }
         });
         root.addView(screen,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT,Gravity.CENTER));
@@ -159,6 +209,7 @@ public final class VideoActivity extends Activity {
         TextView later=button("+",false,()->adjust(delay+50));
         later.setContentDescription("Picture 50 milliseconds later");add(lower,later,48);
         showDelay();
+        if(movie!=null)confirm(root,lead,phone);
         setContentView(root);
         root.setOnClickListener(v->{
             if(controls.getVisibility()==View.VISIBLE&&!accessible()&&audio!=null&&audio.ready)controls.setVisibility(View.GONE);
@@ -178,6 +229,59 @@ public final class VideoActivity extends Activity {
         if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::backOrClose);
     }
+    private void confirm(FrameLayout root,Sonos.Room lead,String phone){
+        controls.setVisibility(View.GONE);
+        confirm=new ScrollView(this);
+        confirm.setFillViewport(true);
+        confirm.setBackgroundColor(0xc904090e);
+        LinearLayout panel=new LinearLayout(this);
+        panel.setGravity(Gravity.CENTER);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(22),dp(20),dp(22),dp(20));
+        int w=Math.min(dp(440),getResources().getDisplayMetrics().widthPixels-dp(48));
+        TextView badge=label("YouTube   ·   "+movie.quality,14,MINT);
+        panel.addView(badge,MATCH_PARENT,dp(32));
+        TextView title=label(movie.title,21,INK);title.setTypeface(SoYesArt.display(this));
+        title.setMaxLines(3);title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        panel.addView(title,w,WRAP_CONTENT);
+        TextView author=label(movie.author,14,SUB);
+        author.setSingleLine();author.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        panel.addView(author,w,dp(32));
+        String note="This will replace what’s playing on "+lead.name+". Picture delay is "+delay+" ms.";
+        if(movie.offset>0)note+=" Start at "+clock(movie.offset)+".";
+        TextView prompt=label(note,15,SOFT);prompt.setPadding(dp(6),dp(10),dp(6),dp(20));
+        panel.addView(prompt,w,WRAP_CONTENT);
+        startOnline=button("Preparing picture…",true,()->connect(null,lead,phone,false));
+        measureOnline=button("Measure",false,()->connect(null,lead,phone,true));
+        startOnline.setEnabled(false);measureOnline.setEnabled(false);
+        startOnline.setSingleLine();startOnline.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        panel.addView(startOnline,Math.min(w,dp(300)),dp(50));
+        panel.addView(new View(this),1,dp(10));
+        panel.addView(measureOnline,Math.min(w,dp(300)),dp(50));
+        TextView cancel=button("Cancel",false,this::finish);
+        cancel.setBackgroundColor(0);panel.addView(cancel,dp(150),dp(54));
+        confirm.addView(panel,MATCH_PARENT,WRAP_CONTENT);
+        root.addView(confirm,MATCH_PARENT,MATCH_PARENT);
+    }
+    private void connect(Uri file,Sonos.Room lead,String phone,boolean measuring){
+        if(released||audio!=null||duration<=0||failed||isFinishing())return;
+        House h=House.get(this);
+        if(h.leader()==null||!lead.id.equals(h.leader().id)||StreamService.active!=null||
+                !phone.equals(House.local(this))||!h.problem.isEmpty()){
+            fail("Choose the room again and check Wi-Fi.");return;
+        }
+        if(confirm!=null)confirm.setVisibility(View.GONE);
+        controls.setVisibility(View.VISIBLE);
+        prepared=true;
+        audio=new VideoAudio(this,file,lead,phone,duration,getIntent().getStringArrayListExtra("members"),
+                movie==null?null:movie.audio);
+        if(movie!=null){
+            if(movie.offset>0)audio.jump(movie.offset);
+            measureWhenReady=measuring;
+            startWhenReady=!measuring;
+        }
+        screen.follow(audio,delay);audio.start();main.post(update);
+    }
     private String clock(int ms){
         return duration>=3600000?String.format(Locale.UK,"%d:%02d:%02d",ms/3600000,ms/60000%60,ms/1000%60):
             String.format(Locale.UK,"%d:%02d",ms/60000,ms/1000%60);
@@ -187,7 +291,7 @@ public final class VideoActivity extends Activity {
         return a!=null&&a.isTouchExplorationEnabled();
     }
     private void reveal(){
-        if(controls==null)return;
+        if(controls==null||audio==null)return;
         main.removeCallbacks(hide);
         controls.setVisibility(View.VISIBLE);
         if(audio!=null&&audio.playing&&!dragging&&!touching)main.postDelayed(hide,3400);
@@ -268,7 +372,8 @@ public final class VideoActivity extends Activity {
         return super.dispatchKeyEvent(event);
     }
     @Override public boolean onKeyDown(int code,KeyEvent e){
-        if(failed||e.isAltPressed()||e.isCtrlPressed())return super.onKeyDown(code,e);
+        if(audio==null&&code==KeyEvent.KEYCODE_ESCAPE){finish();return true;}
+        if(audio==null||failed||e.isAltPressed()||e.isCtrlPressed())return super.onKeyDown(code,e);
         switch(code){
             case KeyEvent.KEYCODE_ESCAPE:if(e.getRepeatCount()==0)backOrClose();return true;
             case KeyEvent.KEYCODE_F:if(e.getRepeatCount()==0)fullscreen(!immersive);return true;
@@ -288,7 +393,7 @@ public final class VideoActivity extends Activity {
         offset.setContentDescription("Picture delay "+delay+" milliseconds. Set delay.");
     }
     private void adjust(int value){
-        delay=SyncClock.clamp(value);showDelay();
+        delay=Math.min(maximum,SyncClock.clamp(value));showDelay();
         House.get(this).prefs.edit().putInt(key,delay).apply();
         if(screen!=null)screen.follow(audio,delay);
     }
@@ -298,7 +403,7 @@ public final class VideoActivity extends Activity {
         TextView prompt=label("If the picture comes first, increase the delay. If sound comes first, decrease it.",15,SOFT);
         panel.addView(prompt);
         TextView val=label(delay+" ms",23,MINT);panel.addView(val,MATCH_PARENT,dp(48));
-        SeekBar bar=new SeekBar(this);bar.setMax(SyncClock.MAX_DELAY/10);bar.setProgress(delay/10);
+        SeekBar bar=new SeekBar(this);bar.setMax(maximum/10);bar.setProgress(delay/10);
         bar.setContentDescription("Picture delay");panel.addView(bar,MATCH_PARENT,dp(48));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar b){}
@@ -312,12 +417,21 @@ public final class VideoActivity extends Activity {
         if(audio==null||!audio.ready)return;
         audio.playing=false;
         if(test!=null)test.close();
-        test=new DelayTest(this,audio.cue,()->audio!=null&&audio.ready&&!audio.closed,this::adjust);
+        test=new DelayTest(this,audio.cue,()->audio!=null&&audio.ready&&!audio.closed,maximum,this::adjust);
     }
     private void sync(){
         if(!prepared||failed||isFinishing())return;
         if(!audio.error.isEmpty()){fail(audio.error);return;}
+        if(movie!=null&&audio.waitingForFrame())audio.frameAt(screen.displayedMillis());
         boolean ready=audio.ready;
+        if(ready&&startWhenReady){
+            startWhenReady=false;
+            audio.playing=true;reveal();
+        }
+        if(ready&&measureWhenReady){
+            measureWhenReady=false;
+            calibrate();
+        }
         play.setEnabled(ready);measure.setEnabled(ready);progress.setEnabled(ready);
         back.setEnabled(ready);forward.setEnabled(ready);
         if(!ready||audio.finished)reveal();
@@ -326,7 +440,7 @@ public final class VideoActivity extends Activity {
         play.setText(!ready?"Wait…":audio.playing?"Pause":audio.finished?"Replay":"Play");
         if(!dragging){
             progress.setProgress(p.ms);
-            String hint=!ready?"Connecting…":audio.playing&&!p.moving?"Buffering…":
+            String hint=!ready?"Connecting…":audio.waitingForFrame()?"Finding frame…":audio.playing&&!p.moving?"Buffering…":
                     !audio.playing&&p.moving?"Playing buffered audio…":audio.room.name;
             time.setText(hint+"   ·   "+clock(p.ms)+" / "+clock(duration));
         }
@@ -334,6 +448,7 @@ public final class VideoActivity extends Activity {
     }
     @Override protected void onPause(){
         if(test!=null)test.close();
+        startWhenReady=measureWhenReady=false;
         if(audio!=null)audio.playing=false;
         super.onPause();
     }
@@ -341,6 +456,8 @@ public final class VideoActivity extends Activity {
         release();super.onStop();finish();
     }
     private void release(){
+        released=true;
+        if(opening!=null)opening.interrupt();
         prepared=false;main.removeCallbacksAndMessages(null);
         if(audio!=null){audio.close();audio=null;}
         if(screen!=null)screen.close();

@@ -1,6 +1,13 @@
 package uk.smartdev.wave;
 
 import android.graphics.*;
+import android.content.ClipboardManager;
+import android.content.ClipData;
+import android.text.TextWatcher;
+import android.text.Editable;
+import android.view.inputmethod.InputMethodManager;
+import java.util.List;
+import java.util.concurrent.*;
 import android.text.InputFilter;
 import android.text.TextUtils;
 import android.view.*;
@@ -17,6 +24,13 @@ final class VideoScreen {
     private final LinearLayout outputRow;
     private final TextView output,open,clip;
     private final EditText query;
+    private final LinearLayout results;
+    private final TextView run,clear;
+    private final ExecutorService requests=Executors.newFixedThreadPool(2);
+    private final ExecutorService art=Executors.newFixedThreadPool(3);
+    private Future<?> search;
+    private volatile int version;
+    private volatile boolean disposed;
     private boolean connected,streaming;
 
     VideoScreen(MainActivity activity,LinearLayout page){
@@ -32,6 +46,56 @@ final class VideoScreen {
         a.button(outputRow,"Choose a room",v->a.choose());
         a.add(page,outputRow,MATCH_PARENT,50);
         a.gap(page,14);
+        LinearLayout online=a.col();online.setBackground(a.box(PANEL,BORDER,19));a.pad(online,16,10,10);
+        LinearLayout title=a.row();
+        a.add(title,new Icon(a,"video",MINT,21),25,28);a.gap(title,8);
+        a.flex(title,a.title("YouTube",20),WRAP_CONTENT);
+        clear=mini("Clear",this::reset);
+        clear.setVisibility(View.INVISIBLE);
+        a.add(title,clear,68,48);
+        online.addView(title);
+        hint(online,"Watch here with sound on Sonos. Use Measure in the player to sync the picture.");
+        query=new EditText(a);
+        query.setSingleLine();query.setTextSize(15);query.setTextColor(INK);query.setHintTextColor(SUB);
+        query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        query.setHint("Search or paste a YouTube link");
+        query.setContentDescription("Search or paste a YouTube link");
+        query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2048)});
+        query.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        query.setBackground(a.box(DARK,BORDER,12));a.pad(query,12,0,0);
+        query.setOnEditorActionListener((v,id,e)->{
+            if(id!=EditorInfo.IME_ACTION_SEARCH&&(e==null||e.getKeyCode()!=KeyEvent.KEYCODE_ENTER||e.getAction()!=KeyEvent.ACTION_DOWN))return false;
+            launch();return true;
+        });
+        boolean horizontal=a.getResources().getConfiguration().screenWidthDp>=960;
+        LinearLayout row=a.row();
+        if(horizontal){
+            a.flex(row,query,48);a.gap(row,10);
+        }else{
+            a.add(online,query,MATCH_PARENT,52);a.gap(online,10);
+        }
+        a.add(row,mini("Paste",this::paste),78,48);a.gap(row,10);
+        run=a.label("Search YouTube",15,DEEP);
+        run.setGravity(Gravity.CENTER);run.setBackground(a.touch(MINT,0,13));
+        a.button(run,"Search YouTube",v->launch());
+        if(horizontal)a.add(row,run,155,48);
+        else a.flex(row,run,48);
+        online.addView(row);a.gap(online,6);
+        results=a.col();
+        online.addView(results);
+        page.addView(online);
+        a.gap(page,16);
+        query.addTextChangedListener(new TextWatcher(){
+            public void onTextChanged(CharSequence s,int start,int before,int count){
+                boolean link=VideoLinks.isLink(s.toString());
+                String action=link?"Open video":"Search YouTube";
+                run.setText(action);run.setContentDescription(action);
+                clear.setVisibility(s.length()==0?View.INVISIBLE:View.VISIBLE);
+                if(search!=null||results.getChildCount()>0)cancelSearch();
+            }
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void afterTextChanged(Editable e){}
+        });
         LinearLayout movie=a.col();movie.setBackground(a.box(PANEL,BORDER,19));a.pad(movie,16,16,10);
         Scenery scenery=new Scenery(a);
         a.add(movie,scenery,MATCH_PARENT,a.wide?150:105);
@@ -46,23 +110,24 @@ final class VideoScreen {
         clip=action(movie,"Try the 20s clip",false,()->a.chooseVideo(true));
         page.addView(movie);
         a.gap(page,16);
-        LinearLayout online=a.col();online.setBackground(a.box(PANEL,BORDER,19));a.pad(online,16,16,10);
-        online.addView(a.title("YouTube",20));
-        hint(online,"Watch here with sound on Sonos. You can adjust the picture by up to 3 seconds.");
-        query=new EditText(a);
-        query.setSingleLine();query.setTextSize(15);query.setTextColor(INK);query.setHintTextColor(SUB);
-        query.setHint("Search or paste a YouTube link");
-        query.setContentDescription("Search or paste a YouTube link");
-        query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(300)});
-        query.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        query.setBackground(a.box(DARK,BORDER,12));a.pad(query,12,0,0);
-        query.setOnEditorActionListener((v,id,e)->{
-            if(id!=EditorInfo.IME_ACTION_SEARCH&&(e==null||e.getKeyCode()!=KeyEvent.KEYCODE_ENTER||e.getAction()!=KeyEvent.ACTION_DOWN))return false;
-            launch();return true;
-        });
-        a.add(online,query,MATCH_PARENT,52);a.gap(online,8);
-        action(online,"Watch in SoYes",true,this::launch);
-        page.addView(online);
+    }
+    private TextView mini(String name,Runnable task){
+        TextView b=a.label(name,14,INK);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(a.touch(TILE,0,12));
+        a.button(b,name,v->task.run());
+        return b;
+    }
+    private void paste(){
+        ClipboardManager clipboard=a.getSystemService(ClipboardManager.class);
+        ClipData data=clipboard==null?null:clipboard.getPrimaryClip();
+        if(data==null||data.getItemCount()==0||data.getItemAt(0).getText()==null){
+            query.setError("Copy a video link or search first.");return;
+        }
+        String text=data.getItemAt(0).getText().toString().trim();
+        String link=VideoLinks.shared(text);
+        if(link==null&&VideoLinks.parse(text)==null){query.setError("Copy a YouTube video link or search.");return;}
+        shared(link!=null?link:text);
     }
 
     private void hint(LinearLayout parent,String text){
@@ -91,15 +156,98 @@ final class VideoScreen {
         clip.setVisibility(ready&&!active?View.VISIBLE:View.GONE);
     }
     void shared(String address){
+        cancelSearch();
         query.setText(address);query.setSelection(address.length());
         query.post(()->query.requestRectangleOnScreen(new Rect(0,0,query.getWidth(),query.getHeight()+a.dp(68)),true));
     }
-    private void launch(){
-        String url=VideoLinks.address(query.getText().toString());
-        if(url==null){query.setError("Enter a search or a YouTube video link.");return;}
+    private void hideKeyboard(){
+        InputMethodManager ime=a.getSystemService(InputMethodManager.class);
+        if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);
+        query.clearFocus();
+    }
+    private void cancelSearch(){
+        version++;
+        if(search!=null)search.cancel(true);
+        search=null;results.removeAllViews();
+        run.setEnabled(true);
+    }
+    private void reset(){
+        cancelSearch();query.setText("");hideKeyboard();a.scrollTop();
+    }
+    boolean back(){
+        if(results.getChildCount()==0)return false;
+        reset();return true;
+    }
+    void destroy(){
+        disposed=true;cancelSearch();requests.shutdownNow();art.shutdownNow();
+    }
+    private void select(String url){
         if(streaming){a.info("Phone audio is active","Stop streaming in Stream before starting a video.");return;}
         if(!connected){a.choose();return;}
         a.watchOnline(url);
+    }
+    private void launch(){
+        VideoLinks target=VideoLinks.parse(query.getText().toString());
+        if(target==null){query.setError("Enter a search or a YouTube video link.");return;}
+        hideKeyboard();
+        if(target.id!=null){select(target.link());return;}
+        cancelSearch();
+        run.setEnabled(false);
+        final int id=version;
+        ProgressBar busy=new ProgressBar(a);
+        a.add(results,busy,MATCH_PARENT,40);
+        search=requests.submit(()->{
+            try{
+                List<YouTube.Hit> hits=YouTube.search(target.query);
+                a.runOnUiThread(()->show(id,hits,null));
+            }catch(Exception e){
+                String message=YouTube.explain(e);
+                a.runOnUiThread(()->show(id,null,message));
+            }
+        });
+    }
+    private void show(int id,List<YouTube.Hit> hits,String error){
+        if(disposed||id!=version)return;
+        run.setEnabled(true);search=null;results.removeAllViews();
+        if(error!=null||hits==null||hits.isEmpty()){
+            hint(results,error!=null?error:"No recorded videos found. Try a different search.");
+            return;
+        }
+        int columns=a.wide&&a.getResources().getConfiguration().screenWidthDp>=960?2:1;
+        LinearLayout row=null;
+        for(int i=0;i<hits.size();i++){
+            if(i%columns==0){row=a.row();results.addView(row);}
+            if(i%columns>0)a.gap(row,12);
+            a.flex(row,card(hits.get(i),id),WRAP_CONTENT);
+        }
+        if(row!=null&&hits.size()%columns!=0)a.flex(row,new Space(a),WRAP_CONTENT);
+    }
+    private LinearLayout card(YouTube.Hit item,int id){
+        LinearLayout row=a.row();row.setBackground(a.touch(0,0,12));a.pad(row,0,8,8);
+        FrameLayout preview=new FrameLayout(a);
+        preview.setBackground(a.box(TILE,0,10));preview.setClipToOutline(true);
+        ImageView image=new ImageView(a);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        preview.addView(image,MATCH_PARENT,MATCH_PARENT);
+        TextView duration=a.label(item.duration,11,INK);
+        duration.setBackground(a.box(0xe204090e,0,5));a.pad(duration,4,2,2);
+        FrameLayout.LayoutParams box=new FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.BOTTOM|Gravity.END);
+        box.setMargins(0,0,a.dp(4),a.dp(4));preview.addView(duration,box);
+        int w=a.getResources().getConfiguration().screenWidthDp<=360?98:120;
+        a.add(row,preview,w,w*9/16);a.gap(row,11);
+        LinearLayout labels=a.col();
+        TextView title=a.label(item.title,14,INK);
+        title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);labels.addView(title);
+        TextView by=a.text(item.author,12,SUB,"sans-serif");by.setSingleLine();by.setEllipsize(TextUtils.TruncateAt.END);
+        a.pad(by,0,4,0);labels.addView(by);a.flex(row,labels,WRAP_CONTENT);
+        a.button(row,"Watch "+item.title+", "+item.author+", "+item.duration,v->select(VideoLinks.WATCH+item.id));
+        art.execute(()->{
+            if(disposed||version!=id)return;
+            try{
+                Bitmap b=YouTube.cover(item.id);
+                if(b!=null)a.runOnUiThread(()->{if(!disposed&&id==version)image.setImageBitmap(b);});
+            }catch(Exception ignored){/* A missing cover does not prevent playback. */}
+        });
+        return row;
     }
 
     // Match the desktop landscape without bitmap scaling or a network image.

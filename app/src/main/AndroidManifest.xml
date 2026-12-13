@@ -28,9 +28,6 @@
                 <data android:mimeType="text/plain"/>
             </intent-filter>
         </activity>
-        <activity android:name=".WebVideoActivity" android:exported="false"
-            android:hardwareAccelerated="true"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"/>
         <activity android:name=".VideoActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"/>
         <service android:name=".StreamService" android:exported="false"

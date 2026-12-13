@@ -25,6 +25,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
         void failed();
     }
     private final Uri file;
+    private final YouTube.Track track;
     private final Context context;
     private final Listener listener;
     private int videoWidth,videoHeight;
@@ -37,8 +38,9 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
     private volatile long displayedUs=-1;
     private volatile int frames;
 
-    VideoFrames(Context activity,Uri file,Listener listener){
+    VideoFrames(Context activity,Uri file,YouTube.Track track,Listener listener){
         super(activity);
+        this.track=track;
         context=activity.getApplicationContext();
         this.file=file;
         this.listener=listener;
@@ -73,6 +75,8 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
             if(current!=reader||!current.active()||texture.isReleased())return;
             displayedUs=texture.getTimestamp()/1000L;
             current.display.shown(displayedUs,SystemClock.elapsedRealtime());
+            VideoAudio playing=audio;
+            if(playing!=null&&track!=null)playing.frameAt(displayedMillis());
             frames++;
         });
     }
@@ -103,6 +107,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
         private final SyncClock.Display display=new SyncClock.Display();
         private MediaCodec codec;
         private MediaExtractor extractor;
+        private TrackSource network;
         private boolean eof;
         Reader(SurfaceTexture texture){this.texture=texture;}
         boolean active(){return reader==this&&!cancelled;}
@@ -111,13 +116,17 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
             try{
                 surface=new Surface(texture);
                 extractor=new MediaExtractor();
-                extractor.setDataSource(context,file,null);
+                if(track==null)extractor.setDataSource(context,file,null);
+                else {
+                    network=new TrackSource(track);
+                    extractor.setDataSource(network);
+                }
                 for(int i=0;i<extractor.getTrackCount()&&active();i++){
                     MediaFormat f=extractor.getTrackFormat(i);
                     String mime=f.getString(MediaFormat.KEY_MIME);
                     if(mime==null||!mime.startsWith("video/"))continue;
                     int width=f.getInteger(MediaFormat.KEY_WIDTH),height=f.getInteger(MediaFormat.KEY_HEIGHT);
-                    long length=f.getLong(MediaFormat.KEY_DURATION)/1000;
+                    long length=track!=null?track.duration:f.getLong(MediaFormat.KEY_DURATION)/1000;
                     if(width<=0||height<=0||length<1||length>Integer.MAX_VALUE)throw new IOException("Video duration");
                     boolean rotate=f.containsKey(MediaFormat.KEY_ROTATION)&&f.getInteger(MediaFormat.KEY_ROTATION)%180!=0;
                     extractor.selectTrack(i);
@@ -138,6 +147,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
             }finally{
                 if(codec!=null)try{codec.release();}catch(RuntimeException ignored){}
                 if(extractor!=null)extractor.release();
+                if(network!=null)network.close();
                 if(surface!=null)surface.release();
                 synchronized(this){
                     done=true;
@@ -145,22 +155,31 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                 }
             }
         }
-        private void fill()throws IOException{
+        private boolean firstInput,showKey;
+        private void fill(int skipBefore)throws IOException{
             // Feed enough samples for reordered video while keeping shutdown responsive.
-            for(int i=0;i<5&&!eof&&active();i++){
+            for(int i=0;i<(skipBefore>0?12:5)&&!eof&&active();i++){
                 int id=codec.dequeueInputBuffer(0);
                 if(id<0)return;
                 ByteBuffer in=codec.getInputBuffer(id);
                 if(in==null)throw new IOException("No decoder buffer");
                 in.clear();
                 int size=extractor.readSampleData(in,0);
+                if(network!=null&&network.failed())throw new IOException("Network read failed");
                 if(size<0){
                     codec.queueInputBuffer(id,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                     eof=true;
                 }else{
                     if((extractor.getSampleFlags()&MediaExtractor.SAMPLE_FLAG_ENCRYPTED)!=0)
                         throw new IOException("Protected video");
-                    codec.queueInputBuffer(id,0,size,extractor.getSampleTime(),0);
+                    long stamp=extractor.getSampleTime();
+                    int flags=0;
+                    // Keep a quick keyframe preview. Suppress output for the
+                    // intervening references while decoding to the exact point.
+                    if(android.os.Build.VERSION.SDK_INT>=34&&!firstInput&&stamp>=0&&stamp<skipBefore*1000L)
+                        flags=MediaCodec.BUFFER_FLAG_DECODE_ONLY;
+                    firstInput=false;
+                    codec.queueInputBuffer(id,0,size,stamp,flags);
                     extractor.advance();
                 }
             }
@@ -182,7 +201,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                 boolean dragging=requested>=0&&!first;
                 boolean commit=!dragging&&lastPreview>=0;
                 if(dragging){
-                    if(previewReady&&(requested==lastPreview||SystemClock.elapsedRealtime()-lastPreviewTime<95)){
+                    if(previewReady&&(requested==lastPreview||SystemClock.elapsedRealtime()-lastPreviewTime<(track==null?95:280))){
                         Thread.sleep(15);continue;
                     }
                     if(lastPreview<0||previewReady){
@@ -199,6 +218,8 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                     codec.flush();
                     extractor.seekTo(target*1000L,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
                     held=-1;eof=ended=false;seeking=true;
+                    firstInput=showKey=track!=null;
+                    if(current!=null&&track!=null)current.frameAt(displayedMillis());
                     lastPreview=-1;previewReady=false;
                     lastOutput=SystemClock.elapsedRealtime();
                 }
@@ -208,8 +229,10 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                     Thread.sleep(25);continue;
                 }
                 if(held<0){
-                    fill();
-                    held=codec.dequeueOutputBuffer(info,5000);
+                    fill(seeking&&track!=null?target-65:-1);
+                    // Decode-only references have no output. Don't wait five
+                    // milliseconds per packet while the input queue is hungry.
+                    held=codec.dequeueOutputBuffer(info,seeking&&track!=null?350:5000);
                     if(held<0){
                         if(SystemClock.elapsedRealtime()-lastOutput>8000)throw new IOException("Video stalled");
                         continue;
@@ -225,9 +248,11 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                     Thread.sleep(Math.min(20,ahead-halfFrame));continue;
                 }
                 boolean show=frame&&(first||dragging||ahead>=(seeking?-halfFrame:-55)||last);
+                boolean quick=showKey&&seeking&&frame&&!show&&!dragging;
+                if(frame)showKey=false;
                 if(dragging&&(show||last))previewReady=true;
                 if(show&&!dragging)display.submit(info.presentationTimeUs,SystemClock.elapsedRealtime());
-                codec.releaseOutputBuffer(held,show);
+                codec.releaseOutputBuffer(held,show||quick);
                 held=-1;ended=last;
                 lastOutput=SystemClock.elapsedRealtime();
                 if(show){

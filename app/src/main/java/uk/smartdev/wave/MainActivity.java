@@ -352,10 +352,10 @@ public final class MainActivity extends Activity {
     }
     void watchOnline(String address){
         Room r=house.leader();
-        if(starting||StreamService.active!=null||r==null||!house.problem.isEmpty()||VideoLinks.origin(address)==null){
+        if(starting||StreamService.active!=null||r==null||!house.problem.isEmpty()||VideoLinks.shared(address)==null){
             info("Video","Choose a connected room before starting a video.");return;
         }
-        startActivity(new Intent(this,WebVideoActivity.class).setData(android.net.Uri.parse(address))
+        startActivity(new Intent(this,VideoActivity.class).putExtra("youtube",address)
                 .putExtra("room",r.id).putStringArrayListExtra("members",Presets.members(house)));
     }
     private boolean sharedVideo(Intent intent){
@@ -792,6 +792,7 @@ public final class MainActivity extends Activity {
         if(visible) render();
     }
     @Override protected void onDestroy(){
+        if(video!=null)video.destroy();
         if(updates!=null)updates.destroy();
         if(podcasts!=null)podcasts.destroy();
         if(librarySettings!=null)librarySettings.close();
@@ -805,6 +806,7 @@ public final class MainActivity extends Activity {
             if(tab==3 && music!=null)music.finder.afterPlayer();
             return;
         }
+        if(tab==4 && video!=null && video.back())return;
         if(tab==2 && podcasts!=null && podcasts.back()) return;
         if(tab==3 && music!=null && music.back())return;
         if(tab!=0){chooseTab(0);return;}

@@ -6,7 +6,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 **Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
-**[Download SoYes 3.3.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.3.0/SoYes-3.3.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
+**[Download SoYes 3.4.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.4.0/SoYes-3.4.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
 
 [Windows](https://github.com/smartdevuk/SoYes) · [macOS](https://github.com/smartdevuk/SoYes-Mac) · [Linux and Chromebook](https://github.com/smartdevuk/SoYes-Linux)
 
@@ -18,7 +18,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 ## Install or update
 
-**Already on 3.1 or 3.2?** Open the signed 3.3.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.3.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+**Already on 3.1, 3.2 or 3.3?** Open the signed 3.4.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.4.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
 You’ll need Android 10 or later. Open the downloaded APK and choose **Install** or **Update**. Use the official Sonos app to set up speakers, add music services and install firmware updates.
 
@@ -41,7 +41,7 @@ Open **Settings & help → Updates** to [check for a newer version](GUIDE.md#che
 
 Tap **Video → Try the 20s clip**. Check the speaker volume first. Adjust the picture until the chime sounds as the dot crosses the centre. The clip is included in the app.
 
-**[Watch YouTube in SoYes](GUIDE.md#watch-youtube-in-soyes).** Choose your room, search or paste a link in **Video** and tap **Watch in SoYes**. Pick a video, then press **Play on** followed by your room’s name. The picture stays here. Use **Timing** to line it up with your speakers. You can also share a link from YouTube or ADiOS to SoYes.
+**[Watch YouTube in SoYes](GUIDE.md#watch-youtube-in-soyes).** Choose a room and open **Video**. Search by name or paste a link, including a start time. Pick a video and choose **Measure** to match three chimes to your speakers, or **Play on** to start watching. Switch to full screen, scrub or jump ten seconds in either direction. Your YouTube picture delay is saved per room, up to three seconds. Use **Share → SoYes** to bring in a link from YouTube or ADiOS.
 
 **Android tablets** keep the room mixer beside your music when the window is wide enough. An iPad can use the [desktop app’s temporary browser remote](https://github.com/smartdevuk/SoYes/blob/main/GUIDE.md#listen-together).
 
@@ -80,7 +80,7 @@ SoYes starts with the **Sonos music library**. For a collection larger than the 
 
 ## Artwork and privacy
 
-Opening **Watch in SoYes** loads YouTube’s mobile website inside Android System WebView. YouTube receives the search or link and may store site data on your device. SoYes keeps a short picture buffer in memory. It relays sound from this player only, over local HTTP, to the selected group. It uses no microphone, phone-wide recording or saved media file for this feature. Some videos restrict playback or audio sharing.
+YouTube receives submitted searches and video IDs. Thumbnails and streams load from Google’s servers. SoYes uses an unofficial, signed-out interface that can change. It needs a recorded public video with a compatible H.264 picture and AAC soundtrack. Live streams, protected videos and videos that require signing in are unavailable. Some public videos can also be unavailable on a particular connection. Only the soundtrack goes to your selected Sonos room over local HTTP. Use a trusted network.
 
 SoYes checks your own covers first. It includes [100 fallback covers](app/src/main/assets/charts/ALBUMS.md) for Album picks. **Online album artwork** is enabled by default. For missing covers SoYes may send artist and album names to [MusicBrainz](https://musicbrainz.org/) and request images from the [Cover Art Archive](https://coverartarchive.org/). You can switch this off in **Settings & help**.
 

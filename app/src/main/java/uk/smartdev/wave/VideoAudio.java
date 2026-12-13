@@ -11,17 +11,26 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.HashSet;
 
-/** Foreground-only relay for the selected document or the in-app viewer.
+/** Foreground-only relay for local and online movies.
  * It never captures device audio. No second audible player and no intermediate audio file. */
 final class VideoAudio implements AutoCloseable,Runnable {
     final Sonos.Room room;
     final String address;
     final Context context;
     final Uri source;
-    private final WebPcm browser;
+    private final YouTube.Track track;
     final SyncClock timeline=new SyncClock();
     final SyncClock.Cue cue=new SyncClock.Cue();
     private int seek=-1; // guarded by timeline
+    private volatile int awaitingFrame=-1;
+    private volatile long requestedAt;
+    boolean waitingForFrame(){return awaitingFrame>=0;}
+    void frameAt(int ms){
+        if(ms<0||!waitingForFrame())return;
+        synchronized(timeline){
+            if(awaitingFrame>=0&&Math.abs((long)ms-awaitingFrame)<=80)awaitingFrame=-1;
+        }
+    }
     final Thread audio=new Thread(this,"SoYes movie audio");
     volatile boolean closed,playing,ready,finished;
     volatile String error="";
@@ -34,11 +43,8 @@ final class VideoAudio implements AutoCloseable,Runnable {
     VideoAudio(Context context,Uri uri,Sonos.Room room,String ip,int duration,List<String> members){
         this(context,uri,room,ip,duration,members,null);
     }
-    VideoAudio(Context context,WebPcm input,Sonos.Room room,String ip,List<String> members){
-        this(context,null,room,ip,0,members,input);
-    }
-    private VideoAudio(Context context,Uri uri,Sonos.Room room,String ip,int duration,List<String> members,WebPcm web){
-        browser=web;
+    VideoAudio(Context context,Uri uri,Sonos.Room room,String ip,int duration,List<String> members,YouTube.Track track){
+        this.track=track;
         this.context=context.getApplicationContext();source=uri;this.room=room;address=ip;this.duration=duration;
         this.members=members;
     }
@@ -83,15 +89,19 @@ final class VideoAudio implements AutoCloseable,Runnable {
         synchronized(timeline){
             seek=Math.max(0,Math.min(value,duration-50));
             timeline.reset(seek);
+            if(track!=null){
+                requestedAt=SystemClock.elapsedRealtime();
+                awaitingFrame=seek;
+            }
             finished=false;
         }
     }
 
     @Override public void run(){
         Thread connect=null;
-        try(Decoder d=browser==null?new Decoder():null;Mp3 encoder=new Mp3();Relay server=new Relay(address,room.ip)){
+        try(Decoder d=new Decoder();Mp3 encoder=new Mp3();Relay server=new Relay(address,room.ip)){
             relay=server;
-            if(d!=null)d.open(context,source);
+            d.open(context,source,track);
             if(closed)return;
             if(!matchesRooms()){
                 error="The group has changed. Choose the room again.";return;
@@ -121,18 +131,21 @@ final class VideoAudio implements AutoCloseable,Runnable {
                     seek=-1;
                     version=timeline.version();
                 }
-                if(target>=0&&d!=null){
+                if(target>=0){
                     d.seek(target);
                     cursor=target*(long)SyncClock.RATE/1000;
                 }
                 int position=(int)(cursor*1000/SyncClock.RATE);
-                boolean advancing=playing&&ready&&!finished;
+                // Feed silence during remote seeks, so the speaker remains
+                // connected without announcing speech over a stale frame.
+                boolean pending=waitingForFrame();
+                if(pending&&now-requestedAt>14000){
+                    error="The picture didn’t finish loading. Try reopening the video.";return;
+                }
+                boolean advancing=playing&&ready&&!finished&&!pending;
                 Arrays.fill(pcm,(short)0);
                 boolean lastFrame=false;
-                long webStamp=-1;
-                if(browser!=null){
-                    if(ready)webStamp=browser.read(pcm);
-                }else if(advancing){
+                if(advancing){
                     int used=d.read(pcm);
                     cursor+=used/2;
                     lastFrame=used<pcm.length||position>=duration;
@@ -147,7 +160,6 @@ final class VideoAudio implements AutoCloseable,Runnable {
                     if(!timeline.submit(version,submitted,position,advancing))continue;
                     if(lastFrame){finished=true;playing=false;}
                 }
-                if(browser!=null)browser.sent(webStamp);
                 cue.mix(pcm,submitted);
                 byte[] chunk=encoder.encode(pcm,pcm.length);
                 if(chunk.length>0)server.push(chunk);
@@ -157,7 +169,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
         }catch(InterruptedException stop){Thread.currentThread().interrupt();}
         catch(Exception e){
             if(!closed)error=e instanceof IOException && e.getMessage()!=null&&e.getMessage().startsWith("Speaker disconnected")?
-                    e.getMessage():browser!=null?"Couldn’t connect the soundtrack. Check the room and Wi-Fi.":"Can’t play this soundtrack. Check the room and try a local MP4 with stereo AAC.";
+                    e.getMessage():track!=null?"The YouTube soundtrack stopped. Check the room and connection, then reopen the video.":"Can’t play this soundtrack. Check the room and try a local MP4 with stereo AAC.";
         }finally{
             ready=false;
             // HTTP cleanup needs a clean interrupt status and must run after
@@ -181,7 +193,6 @@ final class VideoAudio implements AutoCloseable,Runnable {
     }
     @Override public void close(){
         closed=true;cue.cancel();
-        if(browser!=null)browser.close();
         if(relay!=null)relay.close();
         audio.interrupt();
     }
@@ -195,8 +206,13 @@ final class VideoAudio implements AutoCloseable,Runnable {
         private short[] block=new short[0];
         private int offset;
         private long discardUntil;
-        void open(Context context,Uri uri)throws IOException{
-            extractor.setDataSource(context,uri,null);
+        private TrackSource network;
+        void open(Context context,Uri uri)throws IOException{open(context,uri,null);}
+        void open(Context context,Uri uri,YouTube.Track online)throws IOException{
+            if(online!=null){
+                network=new TrackSource(online);
+                extractor.setDataSource(network);
+            }else extractor.setDataSource(context,uri,null);
             for(int i=0;i<extractor.getTrackCount();i++){
                 MediaFormat f=extractor.getTrackFormat(i);
                 String mime=f.getString(MediaFormat.KEY_MIME);
@@ -236,6 +252,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
                         if(bytes==null)throw new IOException("Decoder input unavailable");
                         bytes.clear();
                         int size=extractor.readSampleData(bytes,0);
+                        if(network!=null&&network.failed())throw new IOException("Network read failed");
                         if(size<0){
                             codec.queueInputBuffer(in,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             inputDone=true;
@@ -270,7 +287,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
             return written;
         }
         @Override public void close(){
-            try{if(codec!=null)codec.release();}finally{extractor.release();}
+            try{if(codec!=null)codec.release();}finally{extractor.release();if(network!=null)network.close();}
         }
     }
 }
