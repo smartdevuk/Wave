@@ -5,11 +5,38 @@ import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.util.Locale;
 
-/** Produce only fixed YouTube destinations. Never pass raw text as an Intent. */
+/** Canonical links for the in-app viewer. Shared text never starts a room. */
 final class VideoLinks {
-    static final String HOME="https://www.youtube.com/";
+    static final String HOME="https://m.youtube.com/";
     static final String WATCH=HOME+"watch?v=";
-    static final String ADIOS="uk.smartdev.port22.video";
+    static String shared(String text){
+        if(text==null||text.length()>2048)return null;
+        for(String word:text.trim().split("\\s+")){
+            if(!word.startsWith("https://")&&!word.startsWith("http://"))continue;
+            String url=address(word);
+            if(url!=null&&url.startsWith(WATCH))return url;
+        }
+        return null;
+    }
+    static String origin(String value){
+        if(value==null)return null;
+        try{
+            URI u=new URI(value);
+            if(!"https".equalsIgnoreCase(u.getScheme())||u.getRawUserInfo()!=null||u.getPort()!=-1)return null;
+            String host=u.getHost();
+            if("m.youtube.com".equals(host)||"www.youtube.com".equals(host)||"youtube.com".equals(host))return "https://"+host;
+        }catch(Exception bad){}
+        return null;
+    }
+    // Consent pages can display their choices. They never receive a media port.
+    static boolean canOpen(String value){
+        if(origin(value)!=null)return true;
+        try{
+            URI u=new URI(value);
+            return "https".equals(u.getScheme())&&u.getRawUserInfo()==null&&u.getPort()==-1&&
+                ("consent.youtube.com".equals(u.getHost())||"consent.google.com".equals(u.getHost()));
+        }catch(Exception bad){return false;}
+    }
     static String address(String input){
         String q=input.trim();
         if(q.length()>300||q.indexOf('\n')>=0||q.indexOf('\r')>=0||q.indexOf('\0')>=0)return null;

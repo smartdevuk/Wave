@@ -1,12 +1,12 @@
-# SoYes for Android · 3.2
+# SoYes for Android · 3.3
 
-**[Download SoYes 3.2.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.2.0/SoYes-3.2.0.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
+**[Download SoYes 3.3.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.3.0/SoYes-3.3.0.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
 
-[First listen](#first-listen) · [Rooms and scenes](#rooms-and-scenes) · [Video sync](#video-sync) · [Android media controls](#android-media-controls) · [Stream phone audio](#stream-phone-audio) · [Sonos](#sonos) · [Podcasts](#podcasts) · [Music](#music) · [Plex](#using-plex) · [Troubleshooting](#testing-on-your-phone)
+[First listen](#first-listen) · [Rooms and scenes](#rooms-and-scenes) · [Video sync](#video-sync) · [YouTube](#watch-youtube-in-soyes) · [Android media controls](#android-media-controls) · [Stream phone audio](#stream-phone-audio) · [Sonos](#sonos) · [Podcasts](#podcasts) · [Music](#music) · [Plex](#using-plex) · [Troubleshooting](#testing-on-your-phone)
 
 ## Install or update
 
-**Already on 3.1?** Open the signed 3.2.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.2.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+**Already on 3.1 or 3.2?** Open the signed 3.3.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.3.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
 Download the APK on a phone or tablet running Android 10 or later. Open it in your browser’s downloads or the Files app. On a first install, choose **Install**. If Android asks, allow the app you used to open the APK to install it. You can turn that permission off again afterwards.
 
@@ -87,7 +87,17 @@ Sonos buffers live sound. For a local video, SoYes sends the audio first and pre
 
 Double-tap the left or right edge to skip 10 seconds. Tap the full-screen icon or double-tap the centre to hide system bars. Back or Escape leaves full screen before closing the player. During playback, hardware volume keys adjust the Sonos group. With a keyboard, use **J**, **K** and **L** to skip back, pause or skip forward, **F** for full screen and **0–9** to jump by tenths.
 
-The YouTube field opens search results or a video in an external app or browser. If ADiOS is installed, use **Open ADiOS** with a video link or leave the field empty to browse. Android lets compatible apps share audio through **Stream**. SoYes cannot delay another app’s own screen. For a delayed browser picture use **Video → Open tab player** on desktop.
+### Watch YouTube in SoYes
+
+1. Choose a Sonos room or group. Check its volume and stop any active **Stream** session.
+2. Open **Video**. Enter a search or paste a YouTube link, then tap **Watch in SoYes**. You can also use **Share → SoYes** in YouTube or ADiOS to fill the field. Browsing leaves your room alone.
+3. Select a video and tap **Play on** followed by your room’s name. This replaces the room’s current source. Allow a moment for the speaker to connect. SoYes keeps the picture on this phone or tablet and sends the soundtrack to Sonos. Leave this screen open.
+4. Use **−** to show the picture earlier or **+** to show it later. Each tap moves it 50 ms. Tap the number or **Timing** to adjust in 10 ms steps from zero to three seconds. **Measure** pauses the video and plays test notes when connected. The result is saved separately for this room. Tap **Play** to continue.
+5. Use the video’s timeline or full-screen control. The phone’s volume buttons change the connected group. Back leaves full screen or returns to your search. Close the viewer to stop the room stream. Pauses and jumps still take a moment to reach buffered speakers.
+
+YouTube opens in Android System WebView. YouTube receives your query or link and may use cookies and local site storage. Video frames stay in a short memory buffer. SoYes sends sound only from this player, over unencrypted local HTTP to your selected group. Use a trusted network. This mode needs neither phone-wide capture nor microphone access.
+
+The page and its controls come from YouTube and can change. Some content needs an account, blocks WebView playback or prevents sharing. Try a public video and a current Android System WebView. If there is no sound, check the video’s mute button and your Sonos group. If the sound still trails at three seconds, the speaker delay exceeds this mode’s range. External apps retain control of their own screens.
 
 The picture stays on the device. A temporary local MP3 stream serves the soundtrack to the chosen speaker. Leaving the player closes the relay and stops playback if the speaker still has this stream selected. The previous source does not restart automatically. Use a trusted private network. Local streaming uses HTTP.
 
@@ -306,7 +316,7 @@ The result is `out/SoYes.apk`. For an aligned unsigned build, run `./build-local
 * The default build creates a personal test key at `~/.android/wave-test.p12` if missing. Test keys use the standard Android test password. Keep signing keys private and outside the repository.
 * To use your own existing key, set `WAVE_KEY` to its absolute path and supply `SOYES_STORE_PASS` through your environment if needed. The variable and default path keep their original names so previous local build setups keep working.
 * An in-place update needs the same signing key as the installed app. Use a separate emulator or device to test builds signed with a different key. Uninstalling the previous app removes local data.
-* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. SoYes 3.2.0 uses version code 17. Increment it for every new APK.
+* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. SoYes 3.3.0 uses version code 18. Increment it for every new APK.
 
 For the side-by-side ID, run `SOYES_DISTRIBUTION=1 ./build-local.sh unsigned` or `gradle -PsoyesDistribution :app:assembleRelease`. Leave the flag out to build the original ID. Use your own signing credentials for private builds.
 
@@ -354,6 +364,7 @@ The optional [MovieSmoke test](app/src/androidTest/java/uk/smartdev/wave/MovieSm
 ```sh
 mkdir -p out/test-media
 ffmpeg -v error -f lavfi -i testsrc2=size=480x270:rate=25 -f lavfi -i sine=frequency=480:sample_rate=48000 -t 12 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 25 -c:a aac -ac 2 out/test-media/sample.mp4
+ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc=size=960x540:rate=30:duration=18,format=yuv420p,drawbox=x=0:y=0:w=120:h=120:color=black:t=fill,drawbox=x=0:y=0:w=120:h=120:color=white:t=fill:enable='between(mod(t,2),1,1.2)'" -f lavfi -i "aevalsrc='if(between(mod(t,2),1,1.2),0.3*sin(2*PI*700*t),0)':sample_rate=44100:duration=18" -c:v libx264 -preset veryfast -crf 29 -pix_fmt yuv420p -g 30 -c:a aac -b:a 128k -ac 2 -movflags +faststart out/test-media/flashes.mp4
 gradle :app:assembleDebug :app:assembleDebugAndroidTest
 adb -e install -r app/build/outputs/apk/debug/app-debug.apk
 adb -e install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -361,6 +372,8 @@ adb -e shell am instrument -w -r uk.smartdev.wave.test/uk.smartdev.wave.MovieSmo
 ```
 
 Look for `stream=PASS`. Add `-e landscape true` or `-e builtIn true` before the instrument name to test rotation or the bundled timing clip. The generated sample belongs only in the test package.
+
+`-e timing 750` runs the generated flash-and-tone clip in an offline WebView and compares the displayed picture to the audio submission clock. Try 0, 750, 1800 and 3000 ms. `-e online true` is a separate, optional network check using a public Blender Foundation test film and the simulated speaker. Add `-e search true` to start from search or `-e landscape true` to test rotation. It checks that consent precedes room playback, exercises pause, volume, seeking and full screen, then decodes the received MP3 in memory to check for a signal. Results may depend on regional availability, site prompts and the current page layout.
 
 ### Recreate the screenshots
 

@@ -1,9 +1,6 @@
 package uk.smartdev.wave;
 
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.graphics.*;
-import android.net.Uri;
 import android.text.InputFilter;
 import android.text.TextUtils;
 import android.view.*;
@@ -51,7 +48,7 @@ final class VideoScreen {
         a.gap(page,16);
         LinearLayout online=a.col();online.setBackground(a.box(PANEL,BORDER,19));a.pad(online,16,16,10);
         online.addView(a.title("YouTube",20));
-        hint(online,"Open a video in your usual app or browser. Use Stream for apps that allow audio sharing. Their picture timing stays unchanged.");
+        hint(online,"Watch here with sound on Sonos. You can adjust the picture by up to 3 seconds.");
         query=new EditText(a);
         query.setSingleLine();query.setTextSize(15);query.setTextColor(INK);query.setHintTextColor(SUB);
         query.setHint("Search or paste a YouTube link");
@@ -61,15 +58,11 @@ final class VideoScreen {
         query.setBackground(a.box(DARK,BORDER,12));a.pad(query,12,0,0);
         query.setOnEditorActionListener((v,id,e)->{
             if(id!=EditorInfo.IME_ACTION_SEARCH&&(e==null||e.getKeyCode()!=KeyEvent.KEYCODE_ENTER||e.getAction()!=KeyEvent.ACTION_DOWN))return false;
-            launch(false);return true;
+            launch();return true;
         });
         a.add(online,query,MATCH_PARENT,52);a.gap(online,8);
-        action(online,"Open YouTube",false,()->launch(false));
-        if(a.getPackageManager().getLaunchIntentForPackage(VideoLinks.ADIOS)!=null)
-            action(online,"Open ADiOS",false,()->launch(true));
+        action(online,"Watch in SoYes",true,this::launch);
         page.addView(online);
-        a.gap(page,10);
-        hint(page,"For a browser video with adjustable picture timing, open Video in SoYes on your computer.");
     }
 
     private void hint(LinearLayout parent,String text){
@@ -97,19 +90,16 @@ final class VideoScreen {
         }
         clip.setVisibility(ready&&!active?View.VISIBLE:View.GONE);
     }
-    private void launch(boolean adios){
+    void shared(String address){
+        query.setText(address);query.setSelection(address.length());
+        query.post(()->query.requestRectangleOnScreen(new Rect(0,0,query.getWidth(),query.getHeight()+a.dp(68)),true));
+    }
+    private void launch(){
         String url=VideoLinks.address(query.getText().toString());
         if(url==null){query.setError("Enter a search or a YouTube video link.");return;}
-        Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(url));
-        if(adios){
-            if(url.startsWith(VideoLinks.WATCH))intent.setPackage(VideoLinks.ADIOS);
-            else if(url.equals(VideoLinks.HOME))intent=a.getPackageManager().getLaunchIntentForPackage(VideoLinks.ADIOS);
-            else {query.setError("Paste a video link for ADiOS or use Open YouTube to search.");return;}
-        }
-        try{
-            if(intent==null)throw new ActivityNotFoundException();
-            a.startActivity(intent);
-        }catch(ActivityNotFoundException|SecurityException e){a.info("Video","No app could open this link.");}
+        if(streaming){a.info("Phone audio is active","Stop streaming in Stream before starting a video.");return;}
+        if(!connected){a.choose();return;}
+        a.watchOnline(url);
     }
 
     // Match the desktop landscape without bitmap scaling or a network image.

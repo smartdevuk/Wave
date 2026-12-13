@@ -27,10 +27,15 @@ final class DelayTest {
     private final TextView caption,action,check,earlier,later;
     private final LinearLayout adjust;
     private int offset;
+    private final int limit;
     private final AlertDialog dialog;
     private final Runnable expired=()->reset("No tap received. Check the volume and try again.");
 
     DelayTest(Activity a,SyncClock.Cue cue,BooleanSupplier connected,IntConsumer accept){
+        this(a,cue,connected,SyncClock.MAX_DELAY,accept);
+    }
+    DelayTest(Activity a,SyncClock.Cue cue,BooleanSupplier connected,int maximum,IntConsumer accept){
+        limit=SyncClock.clamp(maximum);
         this.cue=cue;this.activity=a;this.connected=connected;this.accept=accept;
         LinearLayout panel=new LinearLayout(a);
         panel.setOrientation(LinearLayout.VERTICAL);
@@ -70,8 +75,8 @@ final class DelayTest {
         return b;
     }
     private void change(int delta){
-        offset=SyncClock.clamp(offset+delta);
-        earlier.setEnabled(offset>0);later.setEnabled(offset<SyncClock.MAX_DELAY);
+        offset=Math.min(limit,SyncClock.clamp(offset+delta));
+        earlier.setEnabled(offset>0);later.setEnabled(offset<limit);
         earlier.setAlpha(earlier.isEnabled()?1f:.42f);later.setAlpha(later.isEnabled()?1f:.42f);
         action.setText("Use "+offset+" ms");
     }
@@ -124,7 +129,8 @@ final class DelayTest {
         }
         int value=SyncClock.estimate(trials);
         if(value<0){reset("Those taps were too far apart. Check the room and try again.");return;}
-        caption.setText("Check by ear. The button should light up with the first note. If you see it first, tap Later. If you hear it first, tap Earlier.");
+        if(value>limit)caption.setText("This room measured "+value+" ms. The picture delay here is limited to "+limit+" ms. Check how close it feels with the test note.");
+        else caption.setText("Check by ear. The button should light up with the first note. If you see it first, tap Later. If you hear it first, tap Earlier.");
         offset=value;change(0);
         adjust.setVisibility(View.VISIBLE);check.setVisibility(View.VISIBLE);
         check.setEnabled(true);check.setText("Check timing");

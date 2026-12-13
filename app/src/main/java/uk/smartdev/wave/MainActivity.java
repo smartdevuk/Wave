@@ -215,6 +215,7 @@ public final class MainActivity extends Activity {
         boolean speaker=saved==null && openSonosRoom(getIntent());
         chooseTab(tileStart?0:saved!=null?saved.getInt("tab",0):speaker?1:
                 getIntent().getBooleanExtra("podcast",false)?2:getIntent().getBooleanExtra("music",false)?3:0);
+        if(saved==null)sharedVideo(getIntent());
         if(tab==2 && saved==null && getIntent().getBooleanExtra("podcast",false))podcasts.nowPlaying();
         render();
     }
@@ -343,11 +344,26 @@ public final class MainActivity extends Activity {
                 ()->StreamService.active==active && active.server!=null && active.server.connected(),
                 value->{
                     house.prefs.edit().putInt("streamDelay:"+active.room.id,value).apply();
-                    info("About "+value+" ms","For a player with sync controls, try advancing the sound by "+value+" ms or delaying the picture by that amount.\n\nSoYes can’t move another app’s video. Stop streaming and choose Sync a local video for files on this device.");
+                    info("About "+value+" ms","For a player with sync controls, try advancing the sound by "+value+" ms or delaying the picture by that amount.\n\nSoYes can’t move another app’s video. Stop streaming and open Video to watch a local film or YouTube with picture delay.");
                 });
             return;
         }
         chooseVideo(false);
+    }
+    void watchOnline(String address){
+        Room r=house.leader();
+        if(starting||StreamService.active!=null||r==null||!house.problem.isEmpty()||VideoLinks.origin(address)==null){
+            info("Video","Choose a connected room before starting a video.");return;
+        }
+        startActivity(new Intent(this,WebVideoActivity.class).setData(android.net.Uri.parse(address))
+                .putExtra("room",r.id).putStringArrayListExtra("members",Presets.members(house)));
+    }
+    private boolean sharedVideo(Intent intent){
+        if(intent==null||!Intent.ACTION_SEND.equals(intent.getAction())||!"text/plain".equals(intent.getType()))return false;
+        String address=VideoLinks.shared(intent.getStringExtra(Intent.EXTRA_TEXT));
+        if(address==null){info("Video","Share a YouTube video link to watch with Sonos.");return true;}
+        chooseTab(4);video.shared(address);
+        return true;
     }
     void chooseVideo(boolean demo){
         if(StreamService.active!=null||starting){
@@ -808,6 +824,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent i){
         super.onNewIntent(i);setIntent(i);
+        if(sharedVideo(i))return;
         if(WaveTile.consume(i)){tileStart=true;showMixer();tileIfReady();}
         if(openSonosRoom(i))showSonos();
         if(i.getBooleanExtra("podcast",false))openPodcastPlayer();

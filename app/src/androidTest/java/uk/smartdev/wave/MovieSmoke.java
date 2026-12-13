@@ -22,7 +22,9 @@ public final class MovieSmoke extends Instrumentation {
     private volatile String source="";
     private volatile boolean stopped;
     private volatile int roomVolume=23;
-    private boolean builtIn,landscape;
+    private boolean builtIn,landscape,online,search;
+    private int timing=-1;
+    private final ByteArrayOutputStream radio=new ByteArrayOutputStream();
     private final AtomicInteger bytes=new AtomicInteger();
     private Activity player;
     private VideoAudio audio;
@@ -32,6 +34,10 @@ public final class MovieSmoke extends Instrumentation {
         super.onCreate(args);
         builtIn=args!=null&&"true".equals(args.getString("builtIn"));
         landscape=args!=null&&"true".equals(args.getString("landscape"));
+        online=args!=null&&"true".equals(args.getString("online"));
+        search=args!=null&&"true".equals(args.getString("search"));
+        if(args!=null&&args.containsKey("timing"))
+            timing=WebVideoActivity.clamp(Integer.parseInt(args.getString("timing")));
         start();
     }
     @Override public void onStart(){
@@ -43,12 +49,39 @@ public final class MovieSmoke extends Instrumentation {
                 throw new IOException("Use the disposable Android Studio emulator.");
             ip=House.local(context);
             if(!"10.0.2.16".equals(ip))throw new IOException("Expected the emulator Wi-Fi interface.");
+            if(timing>=0){
+                runOnMainSync(()->House.get(context).busy="Timing test");
+                player=startActivitySync(new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                result.putString("stream",new TimedWebSmoke(this,player,timing).check());
+                return;
+            }
             try(ServerSocket receiver=new ServerSocket(1400,4,InetAddress.getByName(ip))){
                 Thread fake=new Thread(()->{
                     try { while(!receiver.isClosed())try(Socket peer=receiver.accept()){serve(peer);} }
                     catch(Exception e){if(!receiver.isClosed())error=e;}
                 });
                 fake.setDaemon(true);fake.start();
+                if(online){
+                    runOnMainSync(()->{
+                        House h=House.get(context);
+                        h.rooms=Collections.singletonList(new Sonos.Room(ID,"Lab",ip,ID));h.selected=ID;
+                        h.prefs.edit().putInt(WebVideoActivity.setting(ID),750).apply();
+                    });
+                    String requested=search?VideoLinks.address("Big Buck Bunny Blender Foundation"):
+                            VideoLinks.WATCH+"aqz-KE-bpKQ";
+                    player=startActivitySync(new Intent(context,WebVideoActivity.class).setData(Uri.parse(requested))
+                            .putExtra("room",ID).putStringArrayListExtra("members",new ArrayList<>(Collections.singletonList(ID)))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    WebMovieSmoke check=new WebMovieSmoke(this,player);
+                    String playback=check.exercise(search,landscape,()->!source.isEmpty(),()->roomVolume);
+                    runOnMainSync(player::finish);
+                    await(()->stopped,"stop web radio");
+                    if(bytes.get()<64000)throw new AssertionError("No stream");
+                    int peak=WebMovieSmoke.decodePeak(radio.toByteArray());
+                    if(peak<70)throw new AssertionError("Silent MP3");
+                    result.putString("stream","PASS online "+playback+" received="+bytes.get()+" bytes, decoded peak="+peak+", stopped");
+                    return;
+                }
                 ContentValues info=new ContentValues();
                 info.put(MediaStore.MediaColumns.DISPLAY_NAME,"SoYes-generated-test.mp4");
                 info.put(MediaStore.MediaColumns.MIME_TYPE,"video/mp4");
@@ -254,6 +287,17 @@ public final class MovieSmoke extends Instrumentation {
         try{
             URL url=new URL(source.replace("x-rincon-mp3radio:","http:"));
             if(!url.getHost().equals(ip))throw new IOException("Expected the local test stream");
+            if(online){
+                // The online playback test retains no media files.
+                try(InputStream in=url.openStream()){
+                    byte[] block=new byte[4096];
+                    for(int n;(n=in.read(block))>=0;){
+                        if(radio.size()+n<1600000)radio.write(block,0,n);
+                        bytes.addAndGet(n);
+                    }
+                }
+                return;
+            }
             try(InputStream in=url.openStream();OutputStream out=new FileOutputStream(new File(getTargetContext().getCacheDir(),"received.mp3"))){
                 byte[] b=new byte[2048];
                 for(int n;(n=in.read(b))>=0;){out.write(b,0,n);bytes.addAndGet(n);}

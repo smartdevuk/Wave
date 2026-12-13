@@ -11,13 +11,14 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.HashSet;
 
-/** Foreground-only soundtrack relay. Decode the selected document, never
- * device audio. No second audible player and no intermediate audio file. */
+/** Foreground-only relay for the selected document or the in-app viewer.
+ * It never captures device audio. No second audible player and no intermediate audio file. */
 final class VideoAudio implements AutoCloseable,Runnable {
     final Sonos.Room room;
     final String address;
     final Context context;
     final Uri source;
+    private final WebPcm browser;
     final SyncClock timeline=new SyncClock();
     final SyncClock.Cue cue=new SyncClock.Cue();
     private int seek=-1; // guarded by timeline
@@ -31,6 +32,13 @@ final class VideoAudio implements AutoCloseable,Runnable {
     private boolean adjusting;
     private int volumeDelta;
     VideoAudio(Context context,Uri uri,Sonos.Room room,String ip,int duration,List<String> members){
+        this(context,uri,room,ip,duration,members,null);
+    }
+    VideoAudio(Context context,WebPcm input,Sonos.Room room,String ip,List<String> members){
+        this(context,null,room,ip,0,members,input);
+    }
+    private VideoAudio(Context context,Uri uri,Sonos.Room room,String ip,int duration,List<String> members,WebPcm web){
+        browser=web;
         this.context=context.getApplicationContext();source=uri;this.room=room;address=ip;this.duration=duration;
         this.members=members;
     }
@@ -81,9 +89,9 @@ final class VideoAudio implements AutoCloseable,Runnable {
 
     @Override public void run(){
         Thread connect=null;
-        try(Decoder d=new Decoder();Mp3 encoder=new Mp3();Relay server=new Relay(address,room.ip)){
+        try(Decoder d=browser==null?new Decoder():null;Mp3 encoder=new Mp3();Relay server=new Relay(address,room.ip)){
             relay=server;
-            d.open(context,source);
+            if(d!=null)d.open(context,source);
             if(closed)return;
             if(!matchesRooms()){
                 error="The group has changed. Choose the room again.";return;
@@ -113,7 +121,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
                     seek=-1;
                     version=timeline.version();
                 }
-                if(target>=0){
+                if(target>=0&&d!=null){
                     d.seek(target);
                     cursor=target*(long)SyncClock.RATE/1000;
                 }
@@ -121,7 +129,10 @@ final class VideoAudio implements AutoCloseable,Runnable {
                 boolean advancing=playing&&ready&&!finished;
                 Arrays.fill(pcm,(short)0);
                 boolean lastFrame=false;
-                if(advancing){
+                long webStamp=-1;
+                if(browser!=null){
+                    if(ready)webStamp=browser.read(pcm);
+                }else if(advancing){
                     int used=d.read(pcm);
                     cursor+=used/2;
                     lastFrame=used<pcm.length||position>=duration;
@@ -136,6 +147,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
                     if(!timeline.submit(version,submitted,position,advancing))continue;
                     if(lastFrame){finished=true;playing=false;}
                 }
+                if(browser!=null)browser.sent(webStamp);
                 cue.mix(pcm,submitted);
                 byte[] chunk=encoder.encode(pcm,pcm.length);
                 if(chunk.length>0)server.push(chunk);
@@ -145,7 +157,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
         }catch(InterruptedException stop){Thread.currentThread().interrupt();}
         catch(Exception e){
             if(!closed)error=e instanceof IOException && e.getMessage()!=null&&e.getMessage().startsWith("Speaker disconnected")?
-                    e.getMessage():"Can’t play this soundtrack. Check the room and try a local MP4 with stereo AAC.";
+                    e.getMessage():browser!=null?"Couldn’t connect the soundtrack. Check the room and Wi-Fi.":"Can’t play this soundtrack. Check the room and try a local MP4 with stereo AAC.";
         }finally{
             ready=false;
             // HTTP cleanup needs a clean interrupt status and must run after
@@ -169,6 +181,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
     }
     @Override public void close(){
         closed=true;cue.cancel();
+        if(browser!=null)browser.close();
         if(relay!=null)relay.close();
         audio.interrupt();
     }
