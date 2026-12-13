@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <queries>
+        <package android:name="uk.smartdev.port22.video"/>
+    </queries>
     <application android:label="@string/app_name" android:icon="@drawable/ic_launcher"
         android:theme="@style/SoYesTheme" android:allowBackup="false"
         android:fullBackupContent="false"

@@ -2,18 +2,30 @@ package uk.smartdev.wave;
 
 import java.util.Arrays;
 
-/** Timeline of encoded audio. The picture follows the audio expected to be
- * audible now, including buffered pauses and seeks, not the decoder cursor. */
+/** The picture follows the audible timeline. A deliberate seek replaces
+ * all past samples and holds the target until its first sound is due. */
 final class SyncClock {
     static final int MAX_DELAY=8000, RATE=44100, FRAME=1152;
     private final long[] times=new long[384], pts=new long[384];
     private final boolean[] playing=new boolean[384];
-    private int size,head;
+    private int size,head,anchor;
+    private long version;
 
     static final class Picture {
         final int ms;
         final boolean moving;
         Picture(int ms,boolean moving){this.ms=ms;this.moving=moving;}
+    }
+    synchronized long version(){return version;}
+    synchronized void reset(int position){
+        version++;
+        head=size=0;
+        anchor=position;
+    }
+    synchronized boolean submit(long expected,long tick,long position,boolean moving){
+        if(expected!=version)return false;
+        push(tick,position,moving);
+        return true;
     }
     synchronized void push(long tick,long position,boolean moving){
         times[head]=tick;pts[head]=position;playing[head]=moving;
@@ -29,7 +41,7 @@ final class SyncClock {
             boolean active=playing[i]&&age<100;
             return new Picture((int)(pts[i]+(playing[i]?Math.min(26,age):0)),active);
         }
-        return new Picture(0,false);
+        return new Picture(anchor,false);
     }
     static int clamp(int ms){return Math.max(0,Math.min(MAX_DELAY,ms));}
 

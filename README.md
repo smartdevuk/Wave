@@ -6,7 +6,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 **Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
-**[Try SoYes Preview 3.1.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.1.0-preview.1/SoYes-3.1.0-preview.1.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
+**[Try SoYes Preview 3.1.1 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.1.1-preview.1/SoYes-3.1.1-preview.1.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
 
 [Windows](https://github.com/smartdevuk/SoYes) · [macOS](https://github.com/smartdevuk/SoYes-Mac) · [Linux and Chromebook](https://github.com/smartdevuk/SoYes-Linux)
 
@@ -29,15 +29,17 @@ For future updates, install the same edition over your current copy to preserve 
 - **You have 20 minutes.** Tap **Fit to time** beside Quick Play. Choose a genre, review the whole songs that fit, then play or save them.
 - **Someone’s at the door.** Choose **Quiet for a moment**. Restore brings back the earlier levels for speakers that nobody else changed.
 - **You’ve set the rooms just right.** Save a scene with individual levels, an optional Sonos favourite, EQ and a sleep timer. Check the levels before you run it.
-- **You’re watching a local video.** Send the soundtrack to Sonos and hold back the picture on Android. [Check the timing by ear](GUIDE.md#video-sync) without using a microphone.
+- **Watch a film with Sonos.** Tap **Video**. Preview the picture while scrubbing, skip 10 seconds, watch full screen and [measure your speaker delay](GUIDE.md#video-sync).
 
 <p align="center">
   <img src="media/house.png" width="31%" alt="Around the house with three groups and separate transport controls">
   <img src="media/scenes.png" width="31%" alt="Saving the living room and kitchen at different levels">
-  <img src="media/stream.png" width="31%" alt="Stream tab with the local video option and a room mixer">
+  <img src="media/video.png" width="31%" alt="Video tab with room selection, built-in timing clip and YouTube search">
 </p>
 
-[Download a 20-second timing clip](https://github.com/smartdevuk/SoYes/releases/download/v0.2.0-preview.1/SoYes-Sync-Check.mp4) (MP4, 1.5 MB). Open it in **Stream → Sync a local video**. The chime should sound as the dot crosses the centre. Adjust by 50 ms at a time.
+Tap **Video → Try the 20s clip**. Check the speaker volume first. Adjust the picture until the chime sounds as the dot crosses the centre. The clip is included in the app.
+
+You can also open a YouTube search or video link. Android apps control their own picture timing. For a delayed copy of a browser tab with Sonos sound, see the [desktop tab player](https://github.com/smartdevuk/SoYes/blob/main/GUIDE.md#watch-a-browser-tab-beta).
 
 **Android tablets** keep the room mixer beside your music when the window is wide enough. An iPad can use the [desktop app’s temporary browser remote](https://github.com/smartdevuk/SoYes/blob/main/GUIDE.md#listen-together).
 

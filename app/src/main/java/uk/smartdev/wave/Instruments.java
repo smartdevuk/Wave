@@ -65,6 +65,19 @@ final class Instruments {
                         float amp=i==2?9:i%2==1?5:2;
                         lines(c,3+i*4.5f,12-amp,3+i*4.5f,12+amp);
                     }break;
+                case "fullscreen":
+                    lines(c,4,9,4,4,9,4);lines(c,15,4,20,4,20,9);
+                    lines(c,4,15,4,20,9,20);lines(c,15,20,20,20,20,15);break;
+                case "exitfull":
+                    lines(c,4,9,9,9,9,4);lines(c,15,4,15,9,20,9);
+                    lines(c,4,15,9,15,9,20);lines(c,15,20,15,15,20,15);break;
+                case "close":
+                    lines(c,5,5,19,19);lines(c,5,19,19,5);break;
+                case "video":
+                    c.drawRoundRect(2,4,22,20,3,3,p);
+                    p.setStyle(Paint.Style.FILL);
+                    path.reset();path.moveTo(10,8);path.lineTo(16,12);path.lineTo(10,16);path.close();
+                    c.drawPath(path,p);break;
                 case "music":
                     lines(c,8,17.5f,8,5,20,2.8f,20,15);
                     lines(c,8,8.7f,20,6.5f);

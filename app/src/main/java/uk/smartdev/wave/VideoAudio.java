@@ -10,7 +10,6 @@ import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.List;
 import java.util.HashSet;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /** Foreground-only soundtrack relay. Decode the selected document, never
  * device audio. No second audible player and no intermediate audio file. */
@@ -21,7 +20,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
     final Uri source;
     final SyncClock timeline=new SyncClock();
     final SyncClock.Cue cue=new SyncClock.Cue();
-    final AtomicInteger seek=new AtomicInteger(-1);
+    private int seek=-1; // guarded by timeline
     final Thread audio=new Thread(this,"SoYes movie audio");
     volatile boolean closed,playing,ready,finished;
     volatile String error="";
@@ -29,14 +28,55 @@ final class VideoAudio implements AutoCloseable,Runnable {
     volatile int duration;
     private long cursor;
     private final List<String> members;
+    private boolean adjusting;
+    private int volumeDelta;
     VideoAudio(Context context,Uri uri,Sonos.Room room,String ip,int duration,List<String> members){
         this.context=context.getApplicationContext();source=uri;this.room=room;address=ip;this.duration=duration;
         this.members=members;
     }
     void start(){audio.start();}
+    // Use relative changes so a hardware key never restores a stale level.
+    // Serialize/coalesce repeats separately from the audio decoder.
+    synchronized void volume(int delta,java.util.function.IntConsumer feedback){
+        if(closed||!ready)return;
+        volumeDelta=Math.max(-8,Math.min(8,volumeDelta+delta));
+        if(adjusting)return;
+        adjusting=true;
+        new Thread(()->{
+            try{
+                while(true){
+                    int step;
+                    synchronized(this){
+                        if(closed||!ready||volumeDelta==0){volumeDelta=0;adjusting=false;return;}
+                        step=volumeDelta;volumeDelta=0;
+                    }
+                    Relay server=relay;
+                    if(server==null||!owns(server.url())||!matchesRooms())throw new IOException("Room changed");
+                    if(!closed&&ready){
+                        int next=StreamControls.adjustSpeaker(room.ip,step,()->!closed&&ready);
+                        if(!closed)feedback.accept(next);
+                    }
+                }
+            }catch(Exception e){
+                synchronized(this){adjusting=false;volumeDelta=0;}
+                if(!closed)feedback.accept(-1);
+            }
+        },"SoYes video volume").start();
+    }
+    private boolean matchesRooms() throws IOException {
+        List<Sonos.Room> rooms=Sonos.topology(room.ip);
+        Sonos.Room live=House.find(rooms,room.id);
+        HashSet<String> current=new HashSet<>();
+        for(Sonos.Room r:rooms)if(room.id.equals(r.coordinator))current.add(r.id);
+        return live!=null&&room.id.equals(live.coordinator)&&room.ip.equals(live.ip)&&
+                members!=null&&current.equals(new HashSet<>(members));
+    }
     void jump(int value){
-        seek.set(Math.max(0,Math.min(value,duration-1)));
-        finished=false;
+        synchronized(timeline){
+            seek=Math.max(0,Math.min(value,duration-50));
+            timeline.reset(seek);
+            finished=false;
+        }
     }
 
     @Override public void run(){
@@ -45,12 +85,7 @@ final class VideoAudio implements AutoCloseable,Runnable {
             relay=server;
             d.open(context,source);
             if(closed)return;
-            List<Sonos.Room> rooms=Sonos.topology(room.ip);
-            Sonos.Room live=House.find(rooms,room.id);
-            HashSet<String> current=new HashSet<>();
-            for(Sonos.Room r:rooms)if(room.id.equals(r.coordinator))current.add(r.id);
-            if(live==null||!room.id.equals(live.coordinator)||!room.ip.equals(live.ip)||
-                    members==null||!current.equals(new HashSet<>(members))){
+            if(!matchesRooms()){
                 error="The group has changed. Choose the room again.";return;
             }
             if(closed)return;
@@ -71,25 +106,36 @@ final class VideoAudio implements AutoCloseable,Runnable {
                     throw new IOException("Speaker disconnected. Check Wi-Fi and reopen the video.");
                 }
                 ready=connected>0&&now-connected>=1600&&server.connected();
-                int target=seek.getAndSet(-1);
+                final int target;
+                final long version;
+                synchronized(timeline){
+                    target=seek;
+                    seek=-1;
+                    version=timeline.version();
+                }
                 if(target>=0){
                     d.seek(target);
                     cursor=target*(long)SyncClock.RATE/1000;
-                    finished=false;
                 }
                 int position=(int)(cursor*1000/SyncClock.RATE);
                 boolean advancing=playing&&ready&&!finished;
                 Arrays.fill(pcm,(short)0);
+                boolean lastFrame=false;
                 if(advancing){
                     int used=d.read(pcm);
                     cursor+=used/2;
-                    if(used<pcm.length||position>=duration){finished=true;playing=false;}
+                    lastFrame=used<pcm.length||position>=duration;
                 }
                 if(closed)return;
                 long nanos=next-System.nanoTime();
                 if(nanos>0)Thread.sleep(nanos/1000000,(int)(nanos%1000000));
                 long submitted=SystemClock.elapsedRealtime();
-                timeline.push(submitted,position,advancing);
+                // A new jump may have arrived while the decoder was busy.
+                // Discard its old sample and any stale end-of-file signal.
+                synchronized(timeline){
+                    if(!timeline.submit(version,submitted,position,advancing))continue;
+                    if(lastFrame){finished=true;playing=false;}
+                }
                 cue.mix(pcm,submitted);
                 byte[] chunk=encoder.encode(pcm,pcm.length);
                 if(chunk.length>0)server.push(chunk);
@@ -114,11 +160,12 @@ final class VideoAudio implements AutoCloseable,Runnable {
             }
         }
     }
+    private boolean owns(String url)throws IOException{
+        String current=Sonos.currentUri(room.ip);
+        return current.equals(url)||current.equals("x-rincon-mp3radio"+url.substring(4));
+    }
     private void stopIfOwned(String url){
-        try{
-            String current=Sonos.currentUri(room.ip);
-            if(current.equals(url)||current.equals("x-rincon-mp3radio"+url.substring(4)))Sonos.stop(room.ip);
-        }catch(Exception ignored){}
+        try{if(owns(url))Sonos.stop(room.ip);}catch(Exception ignored){}
     }
     @Override public void close(){
         closed=true;cue.cancel();

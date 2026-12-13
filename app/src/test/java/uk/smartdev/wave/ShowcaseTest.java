@@ -101,6 +101,13 @@ public class ShowcaseTest {
     }
     private void capture(String name) throws Exception {capture(name,null);}
 
+    private void videoPage() throws Exception {
+        assertTrue(action(a.getWindow().getDecorView(),"Video").performClick());
+        assertNotNull(action(a.getWindow().getDecorView(),"Open video"));
+        assertNotNull(action(a.getWindow().getDecorView(),"Try the 20s clip"));
+        capture(a.wide?"tablet-video":"video");
+    }
+
     @Test public void renderApp() throws Exception {
         String folder=System.getenv("SOYES_SCREENSHOTS");
         if(folder!=null && !folder.isEmpty()) {
@@ -167,6 +174,7 @@ public class ShowcaseTest {
                 assertNotNull(action(a.getWindow().getDecorView(),"Quiet for a moment"));
                 assertNotNull(action(a.getWindow().getDecorView(),"Scenes"));
                 capture("tablet");
+                videoPage();
                 return;
             }
             capture("sonos");
@@ -199,6 +207,8 @@ public class ShowcaseTest {
             save.dismiss();
             call(a,"chooseTab",0);
             capture("stream");
+            videoPage();
+            call(a,"chooseTab",0);
             assertNotNull(action(a.getWindow().getDecorView(),"Sync a local video"));
             a.listening.open();
             AlertDialog scenes=ShadowAlertDialog.getLatestAlertDialog();

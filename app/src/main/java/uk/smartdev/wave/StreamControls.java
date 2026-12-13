@@ -362,13 +362,13 @@ final class StreamControls {
                 if (stream.ended || stream!=StreamService.active || !stream.owns(Sonos.currentUri(ip)))
                     throw new java.io.IOException("Source changed");
                 if (!active()) return;
-                int next=adjustSpeaker(ip,delta);
+                int next=adjustSpeaker(ip,delta,this::active);
                 main.post(()->complete(next));
             } catch (Exception offline) { main.post(()->complete(-1)); }
         });
     }
 
-    private int adjustSpeaker(String ip,int delta) throws java.io.IOException {
+    static int adjustSpeaker(String ip,int delta,java.util.function.BooleanSupplier owner) throws java.io.IOException {
         try {
             return Sonos.adjustGroup(ip,delta);
         } catch (java.io.IOException e) {
@@ -378,7 +378,7 @@ final class StreamControls {
             if (reason==null || !reason.contains("SetRelativeGroupVolume failed (HTTP 500")) throw e;
             int old=Sonos.groupVolume(ip);
             int next=Math.min(100,Math.max(0,old+delta));
-            if (next!=old && active()) Sonos.groupVolume(ip,next);
+            if (next!=old && owner.getAsBoolean()) Sonos.groupVolume(ip,next);
             return next;
         }
     }

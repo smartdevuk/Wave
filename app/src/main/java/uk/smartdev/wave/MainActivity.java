@@ -23,10 +23,12 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 /** The mixer always reflects the real Sonos group, even before phone audio starts. */
 public final class MainActivity extends Activity {
     House house;
-    private LinearLayout[] panels=new LinearLayout[4], tabs=new LinearLayout[4];
-    private final int[] offsets=new int[4];
-    private Icon[] tabIcons=new Icon[4];
-    private TextView[] tabLabels=new TextView[4];
+    private static final String[] PAGES={"Stream","Sonos","Podcasts","Music","Video"};
+    private static final String[] SYMBOLS={"wave","group","podcast","music","video"};
+    private final LinearLayout[] panels=new LinearLayout[PAGES.length], tabs=new LinearLayout[PAGES.length];
+    private final int[] offsets=new int[PAGES.length];
+    private final Icon[] tabIcons=new Icon[PAGES.length];
+    private final TextView[] tabLabels=new TextView[PAGES.length];
     private Icon timerIcon, signalIcon;
     private TextView countdown;
     private int tab, playerReturn=-1;
@@ -35,6 +37,7 @@ public final class MainActivity extends Activity {
     private PodcastScreen podcasts;
     private SonosScreen sonos;
     private MusicScreen music;
+    private VideoScreen video;
     private LibrarySettings librarySettings;
     private LinearLayout phoneToggle;
     private TextView phoneText;
@@ -340,18 +343,34 @@ public final class MainActivity extends Activity {
                 });
             return;
         }
+        chooseVideo(false);
+    }
+    void chooseVideo(boolean demo){
+        if(StreamService.active!=null||starting){
+            info("Phone audio is active","Stop streaming in Stream before starting a local video.");return;
+        }
         Room r=house.leader();
         if(r==null||!house.problem.isEmpty()){info("Video sync","Choose a connected room first.");return;}
         ArrayList<String> members=Presets.members(house);
-        new AlertDialog.Builder(this).setTitle("Video on this device")
-            .setMessage("Choose a local video. SoYes replaces playback in "+house.label(r.id)+" with its soundtrack, then delays the picture here.\n\nTry MP4 with stereo AAC. Protected video and other apps aren’t supported. Stay on this screen while watching.")
-            .setPositiveButton("Choose video",(d,i)->{
+        new AlertDialog.Builder(this).setTitle(demo?"Try the 20-second clip":"Video on this device")
+            .setMessage("SoYes will replace playback in "+house.label(r.id)+" with the soundtrack. Keep the player open while watching.\n\n"+
+                (demo?"Adjust Picture delay until the flash and sound match.":"Choose a local video. MP4 with stereo AAC works best."))
+            .setPositiveButton(demo?"Connect soundtrack":"Choose video",(d,i)->{
                 videoRoom=r.id;videoMembers=members;
+                if(demo){playVideo(VideoActivity.testClip(this));return;}
                 try{
                     startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("video/*").putExtra(Intent.EXTRA_LOCAL_ONLY,true),VIDEO);
                 }catch(ActivityNotFoundException e){info("Video sync","No document picker is installed.");}
             }).setNegativeButton("Cancel",null).show();
+    }
+    private void playVideo(android.net.Uri file){
+        if(!videoRoom.equals(house.selected)||StreamService.active!=null||starting||house.leader()==null||videoMembers==null||
+                !house.problem.isEmpty()||!new HashSet<>(videoMembers).equals(new HashSet<>(Presets.members(house)))){
+            info("Video sync","The output changed. Select the room again.");return;
+        }
+        startActivity(new Intent(this,VideoActivity.class).setData(file).putExtra("room",videoRoom)
+                .putStringArrayListExtra("members",videoMembers));
     }
 
     @Override protected void onStart() {
@@ -414,6 +433,7 @@ public final class MainActivity extends Activity {
         if (s!=null) starting=false;
         boolean running=s!=null, ready=house.leader()!=null && house.problem.isEmpty();
         boolean enabled=running || (ready && !starting && house.busy.isEmpty());
+        if(tab==4&&video!=null)video.refresh(ready,running||starting);
         String syncLabel=running?"Measure speaker delay":"Sync a local video";
         if(!syncLabel.contentEquals(syncAction.getText())){
             syncAction.setText(syncLabel);syncAction.setContentDescription(syncLabel);
@@ -653,8 +673,8 @@ public final class MainActivity extends Activity {
     private void bottomBar(LinearLayout shell) {
         View line=new View(this);line.setBackgroundColor(BORDER);shell.addView(line,MATCH_PARENT,Math.max(1,dp(.65f)));
         LinearLayout nav=row();nav.setBackgroundColor(0xff111923);pad(nav,8,6,6);
-        String[] names={"Stream","Sonos","Podcasts","Music"};
-        String[] icons={"wave","group","podcast","music"};
+        String[] names=PAGES;
+        String[] icons=SYMBOLS;
         for(int i=0;i<panels.length;i++){
             final int index=i;
             LinearLayout item=col();tabs[i]=item;
@@ -662,6 +682,7 @@ public final class MainActivity extends Activity {
             tabIcons[i]=new Icon(this,icons[i],SUB,23);
             add(item,tabIcons[i],44,25);gap(item,3);
             tabLabels[i]=label(names[i],12,SUB);tabLabels[i].setGravity(Gravity.CENTER);ellipsise(tabLabels[i]);item.addView(tabLabels[i]);
+            tabLabels[i].setAutoSizeTextTypeUniformWithConfiguration(10,12,1,android.util.TypedValue.COMPLEX_UNIT_SP);
             button(item,names[i],v->chooseTab(index));flex(nav,item,WRAP_CONTENT);
         }
         shell.addView(nav,MATCH_PARENT,WRAP_CONTENT);
@@ -732,6 +753,10 @@ public final class MainActivity extends Activity {
         if(tab==1 && sonos==null)sonos=new SonosScreen(this,panels[1]);
         if(tab==2 && podcasts==null)podcasts=new PodcastScreen(this,panels[2]);
         if(tab==3 && music==null)music=new MusicScreen(this,panels[3]);
+        if(tab==4){
+            if(video==null)video=new VideoScreen(this,panels[4]);
+            video.refresh(house.leader()!=null&&house.problem.isEmpty(),StreamService.active!=null||starting);
+        }
         if(visible && changed) {
             if(tab==1) sonos.show();
             if(tab==2) podcasts.show();
@@ -902,7 +927,7 @@ public final class MainActivity extends Activity {
                     }
                     break;
                 case 4:
-                    new AlertDialog.Builder(this).setTitle("SoYes 3.1.0")
+                    new AlertDialog.Builder(this).setTitle("SoYes 3.1.1")
                             .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nSoYes is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();
@@ -992,12 +1017,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(code,result,data);
         if(code==VIDEO){
             if(result!=RESULT_OK||data==null||data.getData()==null)return;
-            if(!videoRoom.equals(house.selected)||StreamService.active!=null||house.leader()==null||videoMembers==null||
-                    !new HashSet<>(videoMembers).equals(new HashSet<>(Presets.members(house)))){
-                info("Video sync","The output changed. Select the room again.");return;
-            }
-            startActivity(new Intent(this,VideoActivity.class).setData(data.getData()).putExtra("room",videoRoom)
-                    .putStringArrayListExtra("members",videoMembers));
+            playVideo(data.getData());
             return;
         }
         if(code==WaveformSettings.FOLDER || code==WaveformSettings.IMPORT){

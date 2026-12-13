@@ -18,6 +18,7 @@ import java.nio.ByteBuffer;
  * Holding or skipping a frame never changes audio speed or restarts a player.
  * The Activity and decoder never wait for each other when a surface disappears.
  */
+@android.annotation.SuppressLint("ViewConstructor") // Created with the chosen file and session listener, never inflated.
 final class VideoFrames extends TextureView implements TextureView.SurfaceTextureListener, AutoCloseable {
     interface Listener {
         void prepared(int duration);
@@ -31,6 +32,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
     private boolean closed;
     private volatile VideoAudio audio;
     private volatile int delay;
+    private volatile int preview=-1;
     // Presentation timestamp actually latched by the texture, for diagnostics.
     private volatile long displayedUs=-1;
     private volatile int frames;
@@ -43,6 +45,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
         setSurfaceTextureListener(this);
     }
     void follow(VideoAudio audio,int delay){this.delay=delay;this.audio=audio;}
+    void preview(int ms){preview=ms;}
     int displayedMillis(){return (int)(displayedUs/1000L);}
     int rendered(){return frames;}
     @Override protected void onMeasure(int width,int height){
@@ -61,10 +64,17 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
     }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture t,int w,int h){}
     @Override public void onSurfaceTextureUpdated(SurfaceTexture texture){
-        displayedUs=texture.getTimestamp()/1000L;
         Reader current=reader;
-        if(current!=null&&current.texture==texture)current.display.shown(displayedUs,SystemClock.elapsedRealtime());
-        frames++;
+        if(current==null||current.texture!=texture)return;
+        // RenderThread may still be latching this buffer. Reading here
+        // immediately can report the previous frame until the next decode,
+        // especially when a seek is followed by a pause or speaker delay.
+        postOnAnimation(()->{
+            if(current!=reader||!current.active()||texture.isReleased())return;
+            displayedUs=texture.getTimestamp()/1000L;
+            current.display.shown(displayedUs,SystemClock.elapsedRealtime());
+            frames++;
+        });
     }
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture){
         Reader current=reader;
@@ -156,9 +166,9 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
             }
         }
         private void decode(int w,int h,int duration,int halfFrame)throws Exception{
-            int held=-1,previous=0;
-            boolean first=true,ended=false,seeking=false;
-            long lastOutput=SystemClock.elapsedRealtime();
+            int held=-1,previous=0,lastPreview=-1;
+            boolean first=true,ended=false,seeking=false,previewReady=false;
+            long lastOutput=SystemClock.elapsedRealtime(),lastPreviewTime=0;
             while(active()){
                 VideoAudio current=audio;
                 // Aim to have the nearest frame on screen when its sound arrives.
@@ -166,12 +176,30 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                 SyncClock.Picture point=current==null?null:current.timeline.at(SystemClock.elapsedRealtime(),Math.max(0,delay-lead));
                 int target=point==null?0:point.ms;
                 if(point!=null&&point.moving)target+=Math.max(0,lead-delay);
-                if(!first&&(target<previous-35||target>previous+550)){
+                // During a drag decode only an occasional keyframe. Leave
+                // the audio alone and perform one precise seek on release.
+                int requested=preview;
+                boolean dragging=requested>=0&&!first;
+                boolean commit=!dragging&&lastPreview>=0;
+                if(dragging){
+                    if(previewReady&&(requested==lastPreview||SystemClock.elapsedRealtime()-lastPreviewTime<95)){
+                        Thread.sleep(15);continue;
+                    }
+                    if(lastPreview<0||previewReady){
+                        codec.flush();
+                        extractor.seekTo(requested*1000L,MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                        lastPreview=requested;
+                        lastPreviewTime=lastOutput=SystemClock.elapsedRealtime();
+                        previewReady=false;
+                        held=-1;eof=ended=seeking=false;
+                    }
+                }else if(!first&&(commit||target<previous-35||target>previous+550)){
                     // Flush invalidates any held output slot. Seek back to the
                     // closest keyframe, then discard frames up to the new time.
                     codec.flush();
                     extractor.seekTo(target*1000L,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
                     held=-1;eof=ended=false;seeking=true;
+                    lastPreview=-1;previewReady=false;
                     lastOutput=SystemClock.elapsedRealtime();
                 }
                 previous=target;
@@ -191,13 +219,14 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                 boolean last=(info.flags&MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0;
                 boolean frame=info.size>0&&(info.flags&MediaCodec.BUFFER_FLAG_CODEC_CONFIG)==0;
                 int ahead=(int)(info.presentationTimeUs/1000L)-target;
-                if(frame&&!first&&ahead>halfFrame&&!(seeking&&ahead<=50)){
+                if(frame&&!first&&!dragging&&ahead>halfFrame&&!(seeking&&ahead<=50)){
                     // Keep only a single output buffer. A paused clock simply
                     // leaves the next frame here until it becomes due.
                     Thread.sleep(Math.min(20,ahead-halfFrame));continue;
                 }
-                boolean show=frame&&(first||ahead>=(seeking?-halfFrame:-55)||last);
-                if(show)display.submit(info.presentationTimeUs,SystemClock.elapsedRealtime());
+                boolean show=frame&&(first||dragging||ahead>=(seeking?-halfFrame:-55)||last);
+                if(dragging&&(show||last))previewReady=true;
+                if(show&&!dragging)display.submit(info.presentationTimeUs,SystemClock.elapsedRealtime());
                 codec.releaseOutputBuffer(held,show);
                 held=-1;ended=last;
                 lastOutput=SystemClock.elapsedRealtime();

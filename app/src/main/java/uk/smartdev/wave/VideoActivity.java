@@ -2,12 +2,14 @@ package uk.smartdev.wave;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.view.*;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.*;
 import java.util.Locale;
 import static uk.smartdev.wave.Instruments.*;
@@ -20,15 +22,26 @@ public final class VideoActivity extends Activity {
     private VideoFrames screen;
     private VideoAudio audio;
     private SeekBar progress;
-    private TextView play,offset,time,measure;
+    private TextView play,offset,time,measure,back,forward,hint;
+    private Icon full;
+    private boolean immersive,touching,cancelling;
+    private GestureDetector gestures;
+    private final Runnable hide=()->{
+        if(!this.dragging&&!touching&&audio!=null&&audio.playing&&audio.ready&&!accessible())
+            this.controls.setVisibility(View.GONE);
+    };
     private LinearLayout controls;
     private DelayTest test;
     private String key;
     private int delay,duration;
     private boolean dragging,prepared,failed;
     private final Runnable update=this::sync;
+    private final Runnable clearHint=()->hint.setVisibility(View.GONE);
 
     static String setting(String id){return "pictureDelay1:"+id;}
+    static Uri testClip(Context context){
+        return Uri.parse("android.resource://"+context.getPackageName()+"/"+R.raw.soyes_timing);
+    }
     private int dp(int n){return px(this,n);}
     private TextView label(String name,int size,int colour){
         TextView t=new TextView(this);t.setText(name);t.setTextColor(colour);
@@ -40,10 +53,17 @@ public final class VideoActivity extends Activity {
         t.setTypeface(SoYesArt.display(this));
         GradientDrawable d=new GradientDrawable();
         d.setColor(mint?MINT:TILE);d.setCornerRadius(dp(12));t.setBackground(d);
-        t.setOnClickListener(v->handler.run());return t;
+        t.setSingleLine();
+        t.setAutoSizeTextTypeUniformWithConfiguration(11,15,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        t.setFocusable(true);t.setOnClickListener(v->{handler.run();reveal();});return t;
+    }
+    private Icon icon(String symbol,String name,Runnable handler){
+        Icon v=new Icon(this,symbol,INK,21);
+        v.setContentDescription(name);v.setFocusable(true);v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+        v.setOnClickListener(b->{reveal();handler.run();});return v;
     }
     private void add(LinearLayout row,View v,int width){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width>0?dp(width):0,dp(46),width>0?0:1);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(width>0?dp(width):0,dp(48),width>0?0:1);
         p.setMargins(dp(3),dp(3),dp(3),dp(3));row.addView(v,p);
     }
     private void fail(String message){
@@ -61,13 +81,19 @@ public final class VideoActivity extends Activity {
         Uri file=getIntent().getData();
         String phone=House.local(this);
         if(lead==null||!lead.id.equals(getIntent().getStringExtra("room"))||
-                !Sonos.privateIp(phone)||file==null||!"content".equals(file.getScheme())||StreamService.active!=null){
+                !Sonos.privateIp(phone)||file==null||(!"content".equals(file.getScheme())&&!testClip(this).equals(file))||StreamService.active!=null){
             fail("Choose the room again and check Wi-Fi.");return;
         }
         key=setting(lead.id);
         delay=SyncClock.clamp(h.prefs.getInt(key,1800));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        FrameLayout root=new FrameLayout(this);root.setBackgroundColor(0xff030506);
+        FrameLayout root=new FrameLayout(this){
+            @Override public boolean onTouchEvent(MotionEvent e){
+                return gestures!=null&&gestures.onTouchEvent(e);
+            }
+            @Override public boolean performClick(){return super.performClick();}
+        };
+        root.setBackgroundColor(0xff030506);
         if(Build.VERSION.SDK_INT>=30)root.setOnApplyWindowInsetsListener((v,in)->{
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
@@ -84,38 +110,179 @@ public final class VideoActivity extends Activity {
             }
         });
         root.addView(screen,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT,Gravity.CENTER));
+        hint=label("",18,INK);hint.setBackgroundColor(0xe50b151d);
+        hint.setPadding(dp(15),dp(8),dp(15),dp(8));hint.setVisibility(View.GONE);
+        root.addView(hint,new FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.CENTER));
         controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setBackgroundColor(0xf2090c11);controls.setPadding(dp(10),dp(6),dp(10),dp(12));
+        controls.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x00090c11,0xe8090c11,0xfa090c11}));
+        controls.setPadding(dp(8),dp(18),dp(8),dp(6));
         root.addView(controls,new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT,Gravity.BOTTOM));
-        time=label("Connecting to "+lead.name+"…",13,SUB);controls.addView(time);
+        time=label("Connecting to "+lead.name+"…",13,INK);time.setShadowLayer(5,0,1,0xff000000);time.setSingleLine();
+        time.setEllipsize(android.text.TextUtils.TruncateAt.START);controls.addView(time);
         progress=new SeekBar(this);progress.setContentDescription("Video position");
-        progress.setEnabled(false);controls.addView(progress,MATCH_PARENT,dp(35));
+        progress.setEnabled(false);controls.addView(progress,MATCH_PARENT,dp(44));
         progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar b){dragging=true;}
+            public void onStartTrackingTouch(SeekBar b){dragging=true;main.removeCallbacks(hide);}
             public void onProgressChanged(SeekBar b,int p,boolean user){
-                if(user){time.setText(clock(p)+" / "+clock(duration));if(!dragging&&audio!=null)audio.jump(p);}
+                if(!user||audio==null)return;
+                time.setText(clock(p)+" / "+clock(duration));
+                if(dragging){
+                    screen.preview(p);
+                    hint.setText(clock(p));hint.setVisibility(View.VISIBLE);
+                }else jump(p);
             }
-            public void onStopTrackingTouch(SeekBar b){dragging=false;if(audio!=null)audio.jump(b.getProgress());}
+            public void onStopTrackingTouch(SeekBar b){
+                dragging=false;
+                if(!cancelling&&audio!=null&&audio.ready)jump(b.getProgress());
+                screen.preview(-1);hint.setVisibility(View.GONE);reveal();
+            }
         });
         LinearLayout row=new LinearLayout(this);controls.addView(row);
-        play=button("Wait…",true,()->{
-            if(audio.finished)audio.jump(0);
-            audio.playing=!audio.playing;
-        });
+        back=button("−10",false,()->skip(-10000));back.setContentDescription("Back 10 seconds");
+        forward=button("+10",false,()->skip(10000));forward.setContentDescription("Forward 10 seconds");
+        back.setEnabled(false);forward.setEnabled(false);
+        add(row,back,48);
+        play=button("Wait…",true,this::toggle);
         play.setEnabled(false);add(row,play,0);
-        measure=button("Measure",false,this::calibrate);measure.setEnabled(false);add(row,measure,0);
-        add(row,button("Close",false,this::finish),75);
+        add(row,forward,48);
+        full=icon("fullscreen","Full screen",()->fullscreen(!immersive));add(row,full,48);
+        add(row,icon("close","Close video",this::finish),48);
         LinearLayout lower=new LinearLayout(this);controls.addView(lower);
-        add(lower,button("−50 ms",false,()->adjust(delay-50)),77);
-        offset=label("",14,MINT);offset.setOnClickListener(v->fineTune());
+        measure=button("Measure",false,this::calibrate);measure.setEnabled(false);add(lower,measure,78);
+        TextView earlier=button("−",false,()->adjust(delay-50));
+        earlier.setContentDescription("Picture 50 milliseconds earlier");add(lower,earlier,48);
+        offset=label("",14,MINT);offset.setOnClickListener(v->fineTune());offset.setFocusable(true);
+        offset.setAutoSizeTextTypeUniformWithConfiguration(11,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
+        offset.setMaxLines(2);
         add(lower,offset,0);
-        add(lower,button("+50 ms",false,()->adjust(delay+50)),77);
+        TextView later=button("+",false,()->adjust(delay+50));
+        later.setContentDescription("Picture 50 milliseconds later");add(lower,later,48);
         showDelay();
         setContentView(root);
-        root.setOnClickListener(v->controls.setVisibility(controls.getVisibility()==View.VISIBLE?View.GONE:View.VISIBLE));
+        root.setOnClickListener(v->{
+            if(controls.getVisibility()==View.VISIBLE&&!accessible()&&audio!=null&&audio.ready)controls.setVisibility(View.GONE);
+            else reveal();
+        });
+        gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDown(MotionEvent e){return true;}
+            @Override public boolean onSingleTapConfirmed(MotionEvent e){root.performClick();return true;}
+            @Override public boolean onDoubleTap(MotionEvent e){
+                if(e.getX()<root.getWidth()*.35f)skip(-10000);
+                else if(e.getX()>root.getWidth()*.65f)skip(10000);
+                else fullscreen(!immersive);
+                return true;
+            }
+        });
         controls.setClickable(true);
+        if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::backOrClose);
     }
-    private String clock(int ms){return String.format(Locale.UK,"%d:%02d",ms/60000,(ms/1000)%60);}
+    private String clock(int ms){
+        return duration>=3600000?String.format(Locale.UK,"%d:%02d:%02d",ms/3600000,ms/60000%60,ms/1000%60):
+            String.format(Locale.UK,"%d:%02d",ms/60000,ms/1000%60);
+    }
+    private boolean accessible(){
+        AccessibilityManager a=getSystemService(AccessibilityManager.class);
+        return a!=null&&a.isTouchExplorationEnabled();
+    }
+    private void reveal(){
+        if(controls==null)return;
+        main.removeCallbacks(hide);
+        controls.setVisibility(View.VISIBLE);
+        if(audio!=null&&audio.playing&&!dragging&&!touching)main.postDelayed(hide,3400);
+    }
+    private void toggle(){
+        if(audio==null||!audio.ready)return;
+        if(audio.finished)audio.jump(0);
+        audio.playing=!audio.playing;
+        reveal();
+    }
+    private void jump(int ms){
+        if(audio==null||!audio.ready)return;
+        int target=Math.max(0,Math.min(duration-50,ms));
+        audio.jump(target);
+        progress.setProgress(target);
+        time.setText(clock(target)+" / "+clock(duration));
+        reveal();
+    }
+    private void skip(int amount){
+        if(audio==null||!audio.ready||dragging)return;
+        int pos=audio.timeline.at(SystemClock.elapsedRealtime(),delay).ms;
+        jump(pos+amount);
+        hint.setText((amount<0?"−10 s":"+10 s")+"   "+clock(progress.getProgress()));
+        hint.setVisibility(View.VISIBLE);
+        main.removeCallbacks(clearHint);main.postDelayed(clearHint,750);
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){touching=true;main.removeCallbacks(hide);main.removeCallbacks(clearHint);if(hint!=null)hint.setVisibility(View.GONE);}
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            touching=false;
+            if(controls!=null&&controls.getVisibility()==View.VISIBLE)reveal();
+        }
+        // SeekBar also calls onStopTrackingTouch when Android cancels a
+        // gesture. Only a real release should commit a soundtrack jump.
+        cancelling=action==MotionEvent.ACTION_CANCEL;
+        try{return super.dispatchTouchEvent(event);}
+        finally{cancelling=false;}
+    }
+    @SuppressWarnings("deprecation")
+    private void fullscreen(boolean value){
+        immersive=value;
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController c=getWindow().getInsetsController();
+            if(c!=null){
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if(value)c.hide(WindowInsets.Type.systemBars());
+                else c.show(WindowInsets.Type.systemBars());
+            }
+        }else{
+            getWindow().getDecorView().setSystemUiVisibility(value?
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_FULLSCREEN:View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+        full.set(value?"exitfull":"fullscreen",INK);
+        full.setContentDescription(value?"Exit full screen":"Full screen");
+        reveal();
+        if(value&&audio!=null&&audio.playing&&!accessible())controls.setVisibility(View.GONE);
+    }
+    private void backOrClose(){if(immersive)fullscreen(false);else finish();}
+    @Override public void onBackPressed(){backOrClose();}
+    private int volumeKey;
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        int key=event.getKeyCode();
+        if(key==KeyEvent.KEYCODE_VOLUME_DOWN||key==KeyEvent.KEYCODE_VOLUME_UP){
+            if(event.getAction()==KeyEvent.ACTION_UP&&volumeKey==key){volumeKey=0;return true;}
+            android.media.AudioManager manager=getSystemService(android.media.AudioManager.class);
+            if(event.getAction()==KeyEvent.ACTION_DOWN&&audio!=null&&audio.ready&&!failed&&
+                    manager!=null&&manager.getMode()==android.media.AudioManager.MODE_NORMAL){
+                volumeKey=key;
+                audio.volume(key==KeyEvent.KEYCODE_VOLUME_UP?2:-2,value->main.post(()->{
+                    if(isFinishing()||audio==null||audio.closed)return;
+                    hint.setText(value<0?"Check the selected rooms":"Sonos volume  "+value);
+                    hint.setVisibility(View.VISIBLE);main.removeCallbacks(clearHint);main.postDelayed(clearHint,1200);
+                }));
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+    @Override public boolean onKeyDown(int code,KeyEvent e){
+        if(failed||e.isAltPressed()||e.isCtrlPressed())return super.onKeyDown(code,e);
+        switch(code){
+            case KeyEvent.KEYCODE_ESCAPE:if(e.getRepeatCount()==0)backOrClose();return true;
+            case KeyEvent.KEYCODE_F:if(e.getRepeatCount()==0)fullscreen(!immersive);return true;
+            case KeyEvent.KEYCODE_SPACE:case KeyEvent.KEYCODE_K:case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                if(e.getRepeatCount()==0)toggle();return true;
+            case KeyEvent.KEYCODE_J:case KeyEvent.KEYCODE_MEDIA_REWIND:case KeyEvent.KEYCODE_DPAD_LEFT:skip(-10000);return true;
+            case KeyEvent.KEYCODE_L:case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:case KeyEvent.KEYCODE_DPAD_RIGHT:skip(10000);return true;
+            default:
+                if(code>=KeyEvent.KEYCODE_0&&code<=KeyEvent.KEYCODE_9){
+                    jump((int)((long)duration*(code-KeyEvent.KEYCODE_0)/10));return true;
+                }
+                return super.onKeyDown(code,e);
+        }
+    }
     private void showDelay(){
         offset.setText("Picture +"+delay+" ms");
         offset.setContentDescription("Picture delay "+delay+" milliseconds. Set delay.");
@@ -152,6 +319,8 @@ public final class VideoActivity extends Activity {
         if(!audio.error.isEmpty()){fail(audio.error);return;}
         boolean ready=audio.ready;
         play.setEnabled(ready);measure.setEnabled(ready);progress.setEnabled(ready);
+        back.setEnabled(ready);forward.setEnabled(ready);
+        if(!ready||audio.finished)reveal();
         long now=SystemClock.elapsedRealtime();
         SyncClock.Picture p=audio.timeline.at(now,delay);
         play.setText(!ready?"Wait…":audio.playing?"Pause":audio.finished?"Replay":"Play");
@@ -161,7 +330,7 @@ public final class VideoActivity extends Activity {
                     !audio.playing&&p.moving?"Playing buffered audio…":audio.room.name;
             time.setText(hint+"   ·   "+clock(p.ms)+" / "+clock(duration));
         }
-        main.postDelayed(update,150);
+        main.postDelayed(update,100);
     }
     @Override protected void onPause(){
         if(test!=null)test.close();

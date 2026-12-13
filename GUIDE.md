@@ -1,6 +1,6 @@
 # SoYes for Android · 3.1 preview
 
-**[Try SoYes Preview 3.1.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.1.0-preview.1/SoYes-3.1.0-preview.1.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
+**[Try SoYes Preview 3.1.1 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.1.1-preview.1/SoYes-3.1.1-preview.1.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
 
 [First listen](#first-listen) · [Rooms and scenes](#rooms-and-scenes) · [Video sync](#video-sync) · [Android media controls](#android-media-controls) · [Stream phone audio](#stream-phone-audio) · [Sonos](#sonos) · [Podcasts](#podcasts) · [Music](#music) · [Plex](#using-plex) · [Troubleshooting](#testing-on-your-phone)
 
@@ -70,14 +70,18 @@ A stereo pair or a Beam with bonded surrounds is a single Sonos room. SoYes leav
 
 ## Video sync
 
-[Try the sample video](https://github.com/smartdevuk/SoYes/releases/download/v0.2.0-preview.1/SoYes-Sync-Check.mp4) (20 seconds, MP4). The chime should sound when the dot crosses the centre. If the dot reaches the centre first, add 50 ms. If the chime comes first, subtract 50 ms.
+Tap **Video → Try the 20s clip** to check timing with the bundled sample. Choose **Open video** to select your own file.
 
 Sonos buffers live sound. For a local video, SoYes sends the audio first and presents the frames on Android when their sound is due. The estimate is saved for the main room. A group or Wi-Fi change may call for another check.
 
-1. Stop phone streaming, choose a room or group and check the volume. Tap **Stream → Sync a local video**. The file picker grants access to the one video you choose. Try a local MP4 with H.264 video and mono or stereo AAC sound. Support depends on Android’s decoders. Protected video, multichannel audio and other apps’ pictures are outside this player.
+1. Stop phone streaming, choose a room or group and check the volume. Tap **Video → Open video**. The Stream page also has a shortcut. The file picker grants access to the one video you choose. Try a local MP4 with H.264 video and mono or stereo AAC sound. Support depends on Android’s decoders. Protected video, multichannel audio and other apps’ pictures are outside this player.
 2. Opening the file replaces playback on the chosen group. Keep this screen open. **Measure → Play first cue** sends a soft double note. Tap **I hear it** at the first note each time. SoYes uses the middle of three tap times, with a rough 180 ms reaction allowance. If two readings do not agree, repeat the test.
 3. Tap **Check timing**. The button should light up with the first note. If the light comes first, tap **Later**. If the sound comes first, tap **Earlier**. Check again and choose **Use**. Tap **Play** to start.
-4. Tap the picture to hide or show the controls. The − and + buttons move the picture by 50 ms. Tap the delay number for a 0–8 second slider. Pauses and seeks follow the sound already on its way to the speakers.
+4. Tap the picture to hide or show the controls. The − and + buttons move the picture by 50 ms. Tap the delay number for a 0–8 second slider. Drag the timeline for keyframe previews. Release to jump precisely and hold the new frame while the old sound finishes. A pause follows the sound already on its way to the speakers.
+
+Double-tap the left or right edge to skip 10 seconds. Tap the full-screen icon or double-tap the centre to hide system bars. Back or Escape leaves full screen before closing the player. During playback, hardware volume keys adjust the Sonos group. With a keyboard, use **J**, **K** and **L** to skip back, pause or skip forward, **F** for full screen and **0–9** to jump by tenths.
+
+The YouTube field opens search results or a video in an external app or browser. If ADiOS is installed, use **Open ADiOS** with a video link or leave the field empty to browse. Android lets compatible apps share audio through **Stream**. SoYes cannot delay another app’s own screen. For a delayed browser picture use **Video → Open tab player** on desktop.
 
 The picture stays on the device. A temporary local MP3 stream serves the soundtrack to the chosen speaker. Leaving the player closes the relay and stops playback if the speaker still has this stream selected. The previous source does not restart automatically. Use a trusted private network. Local streaming uses HTTP.
 
@@ -296,7 +300,7 @@ The result is `out/SoYes.apk`. For an aligned unsigned build, run `./build-local
 * The default build creates a personal test key at `~/.android/wave-test.p12` if missing. Test keys use the standard Android test password. Keep signing keys private and outside the repository.
 * To use your own existing key, set `WAVE_KEY` to its absolute path and supply `SOYES_STORE_PASS` through your environment if needed. The variable and default path keep their original names so previous local build setups keep working.
 * An in-place update needs the same signing key as the installed app. Use a separate emulator or device to test builds signed with a different key. Uninstalling the previous app removes local data.
-* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. Version 3.1.0 and the side-by-side preview use version code 15. The 3.0.0 release used 14.
+* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. Version 3.1.1 and the side-by-side preview use version code 16. Version 3.1.0 used 15.
 
 For the side-by-side ID, run `SOYES_PREVIEW=1 ./build-local.sh unsigned` or `gradle -PsoyesPreview :app:assembleRelease`. Leave the flag out to build the original ID. Use your own signing credentials for private builds.
 
@@ -350,7 +354,7 @@ adb -e install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb -e shell am instrument -w -r uk.smartdev.wave.test/uk.smartdev.wave.MovieSmoke
 ```
 
-Look for `stream=PASS`. The generated sample belongs only in the test package.
+Look for `stream=PASS`. Add `-e landscape true` or `-e builtIn true` before the instrument name to test rotation or the bundled timing clip. The generated sample belongs only in the test package.
 
 ### Recreate the screenshots
 

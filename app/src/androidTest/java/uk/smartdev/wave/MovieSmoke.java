@@ -6,6 +6,8 @@ import android.content.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.MediaStore;
+import android.view.MotionEvent;
+import android.widget.SeekBar;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -19,12 +21,19 @@ public final class MovieSmoke extends Instrumentation {
     private static final String ID="RINCON_ABCDE01400";
     private volatile String source="";
     private volatile boolean stopped;
+    private volatile int roomVolume=23;
+    private boolean builtIn,landscape;
     private final AtomicInteger bytes=new AtomicInteger();
     private Activity player;
     private VideoAudio audio;
     private String ip;
     private volatile Throwable error;
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    @Override public void onCreate(Bundle args){
+        super.onCreate(args);
+        builtIn=args!=null&&"true".equals(args.getString("builtIn"));
+        landscape=args!=null&&"true".equals(args.getString("landscape"));
+        start();
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         Context context=getTargetContext();
@@ -54,12 +63,23 @@ public final class MovieSmoke extends Instrumentation {
                     h.rooms=Collections.singletonList(new Sonos.Room(ID,"Lab",ip,ID));h.selected=ID;
                     h.prefs.edit().putInt(VideoActivity.setting(ID),600).apply();
                 });
-                player=startActivitySync(new Intent(context,VideoActivity.class).setData(document).putExtra("room",ID)
+                player=startActivitySync(new Intent(context,VideoActivity.class).setData(builtIn?VideoActivity.testClip(context):document).putExtra("room",ID)
                     .putStringArrayListExtra("members",new ArrayList<>(Collections.singletonList(ID)))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 java.lang.reflect.Field field=VideoActivity.class.getDeclaredField("audio");
                 field.setAccessible(true);
                 await(()->{try{audio=(VideoAudio)field.get(player);return audio!=null&&audio.ready;}catch(Exception ignored){return false;}},"connect");
+                if(landscape){
+                    runOnMainSync(()->player.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
+                    await(()->player.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE,"rotate tablet");
+                    Thread.sleep(500);
+                }
+                if(builtIn&&Math.abs(audio.duration-20000)>300)throw new AssertionError("Built-in clip missing");
+                runOnMainSync(()->{
+                    player.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN,android.view.KeyEvent.KEYCODE_VOLUME_UP));
+                    player.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP,android.view.KeyEvent.KEYCODE_VOLUME_UP));
+                });
+                await(()->roomVolume==25,"room volume");
                 audio.cue.arm();
                 await(()->audio.cue.start()>=0,"cue");
                 Thread.sleep(250);
@@ -104,12 +124,20 @@ public final class MovieSmoke extends Instrumentation {
                 Arrays.sort(errors);
                 int drift=errors[errors.length/2],worst=errors[errors.length-1];
                 if(drift>80||worst>210)throw new AssertionError("Player drift median "+drift+", peak "+worst);
-                // A backwards seek while playing should change the screen
-                // only when the queued sound reaches that earlier point.
+                // The new frame is visible before Sonos has drained its
+                // old buffer. It must stay put until the new sound is due.
+                long jumpAt=SystemClock.elapsedRealtime();
                 audio.jump(1200);
-                Thread.sleep(180);
-                if(screen.displayedMillis()<6000)throw new AssertionError("Picture jumped ahead of the buffer");
-                await(()->point().ms<3000&&Math.abs(screen.displayedMillis()-point().ms)<100,"seek back");
+                if(point().moving||point().ms!=1200)throw new AssertionError("Seek did not pin preview");
+                await(()->Math.abs(screen.displayedMillis()-1200)<100,"seek back");
+                long jumpTime=SystemClock.elapsedRealtime()-jumpAt;
+                result.putLong("seekMillis",jumpTime);
+                if(jumpTime>=600)throw new AssertionError("Slow seek "+jumpTime);
+                while(SystemClock.elapsedRealtime()-jumpAt<500){
+                    if(Math.abs(screen.displayedMillis()-1200)>100||point().moving)throw new AssertionError("Stale frame after seek");
+                    Thread.sleep(20);
+                }
+                await(()->point().moving&&point().ms>1300&&Math.abs(screen.displayedMillis()-point().ms)<100,"seek resume");
                 audio.playing=false;
                 Thread.sleep(850);
                 await(()->!point().moving,"paused frame");
@@ -117,10 +145,47 @@ public final class MovieSmoke extends Instrumentation {
                 Thread.sleep(310);
                 if(held!=screen.displayedMillis()||Math.abs(held-point().ms)>65)
                     throw new AssertionError("Picture failed to hold at paused time "+held+" vs "+point().ms);
+                java.lang.reflect.Field seek=VideoActivity.class.getDeclaredField("progress");seek.setAccessible(true);
+                SeekBar bar=(SeekBar)seek.get(player);
+                if(!bar.isShown()){
+                    long tap=SystemClock.uptimeMillis();
+                    touch(tap,MotionEvent.ACTION_DOWN,screen.getWidth()/2f,screen.getHeight()/4f);
+                    touch(tap,MotionEvent.ACTION_UP,screen.getWidth()/2f,screen.getHeight()/4f);
+                    await(bar::isShown,"tap to show controls");
+                }
+                long version=audio.timeline.version();
+                long press=SystemClock.uptimeMillis();
+                drag(bar,press,MotionEvent.ACTION_DOWN,.12f);
+                drag(bar,press,MotionEvent.ACTION_MOVE,.63f);
+                await(()->screen.displayedMillis()>6000,"keyframe preview");
+                if(audio.timeline.version()!=version||point().ms>3500)throw new AssertionError("Preview moved soundtrack");
+                drag(bar,press,MotionEvent.ACTION_CANCEL,.63f);
+                await(()->Math.abs(screen.displayedMillis()-held)<65,"cancelled scrub");
+                if(audio.timeline.version()!=version)throw new AssertionError("Cancelled drag moved soundtrack");
+                press=SystemClock.uptimeMillis();
+                drag(bar,press,MotionEvent.ACTION_DOWN,.15f);
+                for(int i=1;i<=12;i++)drag(bar,press,MotionEvent.ACTION_MOVE,.15f+i*.05f);
+                drag(bar,press,MotionEvent.ACTION_MOVE,.42f);
+                int release=bar.getProgress();
+                if(Math.abs(release-audio.duration*.42)>130)throw new AssertionError("Seek thumb at "+release);
+                drag(bar,press,MotionEvent.ACTION_UP,.42f);
+                await(()->Math.abs(screen.displayedMillis()-release)<60,"accurate release");
+                if(audio.timeline.version()!=version+1)throw new AssertionError("Multiple seek commits");
+                sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_F);
+                await(()->immersive(),"full screen");
+                sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_7);
+                int seventh=(int)(audio.duration*.7);
+                await(()->Math.abs(screen.displayedMillis()-seventh)<80,"seek in full screen");
+                sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_ESCAPE);
+                await(()->!immersive(),"return from full screen");
+                if(player.isFinishing()||Math.abs(screen.displayedMillis()-seventh)>80)
+                    throw new AssertionError("Lost video on fullscreen exit");
                 runOnMainSync(player::finish);
                 await(()->stopped,"stop");
                 if(bytes.get()<64000)throw new AssertionError("No stream");
-                result.putString("stream","PASS connection, cue, play, pause, seek, resume, video and stop. Received "+bytes.get()+" bytes. Median player cursor difference "+drift+" ms, peak "+worst+" ms.");
+                android.content.res.Configuration screenSize=player.getResources().getConfiguration();
+                result.putString("stream","PASS connection, volume, cue, play, pause, seek, preview, fullscreen, resume, video and stop. "+
+                    screenSize.screenWidthDp+"x"+screenSize.screenHeightDp+"dp, "+(builtIn?"timing clip":"local MP4")+". Received "+bytes.get()+" bytes. Seek "+jumpTime+" ms. Median player cursor difference "+drift+" ms, peak "+worst+" ms.");
             }
         }catch(Throwable e){result.putString("failure",android.util.Log.getStackTraceString(e));}
         finally{
@@ -128,6 +193,23 @@ public final class MovieSmoke extends Instrumentation {
             if(document!=null)context.getContentResolver().delete(document,null,null);
             finish(result.containsKey("failure")?Activity.RESULT_CANCELED:Activity.RESULT_OK,result);
         }
+    }
+    private void drag(SeekBar bar,long start,int action,float fraction){
+        int[] pos=new int[2];runOnMainSync(()->bar.getLocationInWindow(pos));
+        float x=bar.getPaddingLeft()+fraction*(bar.getWidth()-bar.getPaddingLeft()-bar.getPaddingRight());
+        touch(start,action,pos[0]+x,pos[1]+bar.getHeight()/2f);
+    }
+    private void touch(long start,int action,float x,float y){
+        runOnMainSync(()->{
+            MotionEvent e=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,x,y,0);
+            try{player.dispatchTouchEvent(e);}finally{e.recycle();}
+        });
+    }
+    private boolean immersive(){
+        try{
+            java.lang.reflect.Field field=VideoActivity.class.getDeclaredField("immersive");
+            field.setAccessible(true);return field.getBoolean(player);
+        }catch(Exception e){throw new AssertionError(e);}
     }
     private SyncClock.Picture point(){return audio.timeline.at(SystemClock.elapsedRealtime(),600);}
     private void await(BooleanSupplier check,String task)throws Exception{
@@ -155,6 +237,10 @@ public final class MovieSmoke extends Instrumentation {
                 fields="<ZoneGroupState>"+group.replace("<","&lt;").replace(">","&gt;")+"</ZoneGroupState>";break;
             case "SetAVTransportURI":source=xml.split("<CurrentURI>")[1].split("<")[0];break;
             case "Play":new Thread(this::consume).start();break;
+            case "SnapshotGroupVolume":break;
+            case "SetRelativeGroupVolume":
+                roomVolume+=Integer.parseInt(xml.split("<Adjustment>")[1].split("<")[0]);
+                fields="<NewVolume>"+roomVolume+"</NewVolume>";break;
             case "GetMediaInfo":fields="<CurrentURI>"+source+"</CurrentURI>";break;
             case "Stop":stopped=true;break;
             default:throw new IOException("Unexpected speaker call: "+action);
