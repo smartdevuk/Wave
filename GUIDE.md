@@ -1,4 +1,4 @@
-# SoYes for Android · 3.3
+# SoYes for Android · 3.4.0
 
 **[Download SoYes 3.4.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.4.0/SoYes-3.4.0.apk)** · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
 
