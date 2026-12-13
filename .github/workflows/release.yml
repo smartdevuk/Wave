@@ -1,8 +1,8 @@
-name: Android preview checks
+name: Android release checks
 on:
   workflow_dispatch:
   push:
-    branches: [build/preview-3.1]
+    branches: [build/release-3.2]
 
 permissions:
   contents: read
@@ -32,8 +32,8 @@ jobs:
           bt="$ANDROID_HOME/build-tools/35.0.0"
           ./build-local.sh unsigned
           "$bt/aapt" dump badging out/aligned.apk > out/normal.txt
-          grep -F "package: name='uk.smartdev.wave' versionCode='16' versionName='3.1.1'" out/normal.txt
-          SOYES_PREVIEW=1 ./build-local.sh unsigned
-          "$bt/aapt" dump badging out/aligned.apk > out/preview.txt
-          grep -F "package: name='uk.smartdev.wave.preview' versionCode='16' versionName='3.1.1-preview.1'" out/preview.txt
-          grep -F "launchable-activity: name='uk.smartdev.wave.MainActivity'" out/preview.txt
+          grep -F "package: name='uk.smartdev.wave' versionCode='17' versionName='3.2.0'" out/normal.txt
+          SOYES_DISTRIBUTION=1 ./build-local.sh unsigned
+          "$bt/aapt" dump badging out/aligned.apk > out/distribution.txt
+          grep -F "package: name='uk.smartdev.wave.preview' versionCode='17' versionName='3.2.0'" out/distribution.txt
+          grep -F "launchable-activity: name='uk.smartdev.wave.MainActivity'" out/distribution.txt

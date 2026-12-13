@@ -351,7 +351,7 @@ final class PlexLink {
             h.setConnectTimeout(6000);h.setReadTimeout(8000);
             h.setRequestProperty("Accept",home?"application/xml":"application/json");
             h.setRequestProperty("X-Plex-Product","SoYes");
-            h.setRequestProperty("X-Plex-Version","3.1.1");
+            h.setRequestProperty("X-Plex-Version","3.2.0");
             h.setRequestProperty("X-Plex-Platform","Android");
             h.setRequestProperty("X-Plex-Client-Identifier",client);
             if(!token.isEmpty())h.setRequestProperty("X-Plex-Token",token);

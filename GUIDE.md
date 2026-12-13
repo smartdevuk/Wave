@@ -1,12 +1,12 @@
-# SoYes for Android · 3.1 preview
+# SoYes for Android · 3.2
 
-**[Try SoYes Preview 3.1.1 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.1.1-preview.1/SoYes-3.1.1-preview.1.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
+**[Download SoYes 3.2.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.2.0/SoYes-3.2.0.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
 
 [First listen](#first-listen) · [Rooms and scenes](#rooms-and-scenes) · [Video sync](#video-sync) · [Android media controls](#android-media-controls) · [Stream phone audio](#stream-phone-audio) · [Sonos](#sonos) · [Podcasts](#podcasts) · [Music](#music) · [Plex](#using-plex) · [Troubleshooting](#testing-on-your-phone)
 
 ## Install or update
 
-**SoYes Preview** runs alongside SoYes 3.0.0. Keep the existing app installed. The preview has its own settings, playlists, podcasts and history. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+**Already on 3.1?** Open the signed 3.2.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.2.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
 Download the APK on a phone or tablet running Android 10 or later. Open it in your browser’s downloads or the Files app. On a first install, choose **Install**. If Android asks, allow the app you used to open the APK to install it. You can turn that permission off again afterwards.
 
@@ -14,7 +14,7 @@ When updating within the same edition, open the new APK and choose **Update**. L
 
 If the update fails, check the APK against the published [SHA-256 checksums](downloads/SHA256SUMS). An independently signed build cannot update a release signed with a different key. Keep the existing app and its data until you have a compatible update. OPML exports preserve subscriptions only.
 
-The preview has the Android ID `uk.smartdev.wave.preview` and its own signing certificate. Its SHA-256 fingerprint is `8129720606ad3adf8c6747a578176a51712c6c31c7def5d59c63a8a5380e628c`. The file checksum is different and is published with each build.
+The distribution keeps the Android ID `uk.smartdev.wave.preview` and its own signing certificate. Its SHA-256 fingerprint is `8129720606ad3adf8c6747a578176a51712c6c31c7def5d59c63a8a5380e628c`. The file checksum is different and is published with each build.
 
 ## First listen
 
@@ -29,7 +29,7 @@ SoYes controls an existing Sonos system. Use the official Sonos app to set up ne
 
 ## Rooms and scenes
 
-The following features are in the 3.1 preview. On a phone, open the room name on **Sonos** for the mixer. On **Stream**, scroll to the rooms. At 740 dp of window width or more the mixer stays visible beside the current tab. Rotate a tablet or widen a split window to make space.
+On a phone, open the room name on **Sonos** for the mixer. On **Stream**, scroll to the rooms. At 740 dp of window width or more the mixer stays visible beside the current tab. Rotate a tablet or widen a split window to make space.
 
 - **Choose group** opens **Around the house**. Tap a group to control it, or use the button beside it to play or pause without changing your selection. **Pause all** asks before acting. Radio can stop. A room changing source or group during the action may be skipped. Some TV and live sources have limited controls.
 - **Quiet for a moment** lowers each audible room in the selected group to roughly a third of its own level. **Restore volume** leaves changed, moved and muted rooms alone. The temporary settings last while this copy of SoYes is running.
@@ -67,6 +67,12 @@ A stereo pair or a Beam with bonded surrounds is a single Sonos room. SoYes leav
 * Tap the graph to switch between the waveform and frequency spectrum. Tap the signal bars for the speaker response time. This measures control requests. Audio buffering adds a separate delay.
 * The sliders icon opens **Settings & help**. **Auto-mute phone** waits for a live stream with an audio signal, then tries to mute phone media. SoYes releases that mute on stop or if capture immediately goes silent. Check this behaviour on your device. **Add Quick Settings tile** adds a shortcut to start and stop a stream. Allow sharing when Android asks.
 * The clock offers 15, 30, 45 or 60 minutes. Check the target at the top of the dialog. The timer can end a phone stream, pause SoYes’s podcast player or set a timer on the speaker. A separate source app may keep playing on the phone after streaming stops.
+
+## Check for updates
+
+Open **Settings & help → Updates → Check for updates**. The app checks GitHub for the latest published Android version. Enable **Check daily while SoYes is open** for optional automatic checks. The setting starts off. A mint Settings icon and **Update available** in the menu indicate a newer version.
+
+Choose **View release on GitHub** to review the notes and download the signed APK. Nothing installs automatically. Checks use a public HTTPS request to GitHub, which receives your IP address. No room details, playlists, listening history or account credentials are required.
 
 ## Video sync
 
@@ -300,9 +306,9 @@ The result is `out/SoYes.apk`. For an aligned unsigned build, run `./build-local
 * The default build creates a personal test key at `~/.android/wave-test.p12` if missing. Test keys use the standard Android test password. Keep signing keys private and outside the repository.
 * To use your own existing key, set `WAVE_KEY` to its absolute path and supply `SOYES_STORE_PASS` through your environment if needed. The variable and default path keep their original names so previous local build setups keep working.
 * An in-place update needs the same signing key as the installed app. Use a separate emulator or device to test builds signed with a different key. Uninstalling the previous app removes local data.
-* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. Version 3.1.1 and the side-by-side preview use version code 16. Version 3.1.0 used 15.
+* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. SoYes 3.2.0 uses version code 17. Increment it for every new APK.
 
-For the side-by-side ID, run `SOYES_PREVIEW=1 ./build-local.sh unsigned` or `gradle -PsoyesPreview :app:assembleRelease`. Leave the flag out to build the original ID. Use your own signing credentials for private builds.
+For the side-by-side ID, run `SOYES_DISTRIBUTION=1 ./build-local.sh unsigned` or `gradle -PsoyesDistribution :app:assembleRelease`. Leave the flag out to build the original ID. Use your own signing credentials for private builds.
 
 The project includes Android Studio files for AGP 8.7.3 and Gradle 8.9. Use a local Gradle installation. Android Studio’s debug key is independent of the published APK signature.
 
@@ -313,12 +319,12 @@ Use Python 3.9 or later with `javac` and `jar` from JDK 17 or 21 on PATH. The he
 ```sh
 python3 tools/prepare_source.py out/source
 cd out/source
-gradle -PsoyesPreview :app:assembleRelease
+gradle -PsoyesDistribution :app:assembleRelease
 ```
 
-The result is `app/build/outputs/apk/release/app-release-unsigned.apk` inside the new directory. Sign it with your own Android key for a test device. A self-signed build cannot update the published preview. Choose a different output directory each time. The helper refuses to overwrite an existing one. To modify or relink the encoder yourself, see the [library instructions](third-party/README.md).
+The result is `app/build/outputs/apk/release/app-release-unsigned.apk` inside the new directory. Sign it with your own Android key for a test device. A self-signed build cannot update the published release. Choose a different output directory each time. The helper refuses to overwrite an existing one. To modify or relink the encoder yourself, see the [library instructions](third-party/README.md).
 
-This route uses no prior APK, precompiled encoder or downloaded album thumbnails. The app can still use artwork from your own library and the optional online lookup. Turn off **Online album artwork** if you want local artwork only. A first Gradle build needs its dependencies. Add `--offline` if they are cached, or run `SOYES_PREVIEW=1 bash build-local.sh unsigned` on Linux with JDK 21 and the SDK tools. Fonts, artwork and chart data retain their separate terms.
+This route uses no prior APK, precompiled encoder or downloaded album thumbnails. The app can still use artwork from your own library and the optional online lookup. Turn off **Online album artwork** if you want local artwork only. A first Gradle build needs its dependencies. Add `--offline` if they are cached, or run `SOYES_DISTRIBUTION=1 bash build-local.sh unsigned` on Linux with JDK 21 and the SDK tools. Fonts, artwork and chart data retain their separate terms.
 
 ## Verification
 

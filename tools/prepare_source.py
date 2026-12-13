@@ -67,7 +67,7 @@ def prepare(output):
         compile_encoder(libraries/'jump3r-1.0.5-core.jar')
         build.rename(output)
     print(f'Prepared {output}')
-    print('Run gradle -PsoyesPreview :app:assembleRelease inside that directory.')
+    print('Run gradle -PsoyesDistribution :app:assembleRelease inside that directory.')
 
 
 if __name__ == '__main__':

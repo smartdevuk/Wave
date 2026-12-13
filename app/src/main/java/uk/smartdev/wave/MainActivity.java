@@ -23,6 +23,8 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 /** The mixer always reflects the real Sonos group, even before phone audio starts. */
 public final class MainActivity extends Activity {
     House house;
+    private AppUpdates updates;
+    private Icon settingsIcon;
     private static final String[] PAGES={"Stream","Sonos","Podcasts","Music","Video"};
     private static final String[] SYMBOLS={"wave","group","podcast","music","video"};
     private final LinearLayout[] panels=new LinearLayout[PAGES.length], tabs=new LinearLayout[PAGES.length];
@@ -139,6 +141,7 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         house=House.get(this);
+        updates=new AppUpdates(this);
         StreamControls.recover(this);
         presets=new Presets(this);
         listening=new Listening(this);
@@ -244,10 +247,11 @@ public final class MainActivity extends Activity {
             }
         });
         add(h,refresh,46,48);
-        Icon prefs=new Icon(this,"settings",SOFT,23);
+        Icon prefs=settingsIcon=new Icon(this,"settings",SOFT,23);
         prefs.setBackground(touch(0,0,23));
         button(prefs,"Settings and help",v->settings());
         add(h,prefs,46,48);
+        updateSettingsIcon();
         page.addView(h);
         gap(page,compact?8:12);
     }
@@ -376,6 +380,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         visible=true; house.listener=observer;
+        updates.start();
         if(activePlex()!=null)activePlex().recheckIdentity();
         PodPlayer.get(this).visible(true);
         if(tab==1)sonos.show();
@@ -389,6 +394,7 @@ public final class MainActivity extends Activity {
     @Override protected void onStop() {
         if(delayTest!=null)delayTest.close();
         visible=false;
+        updates.stop();
         if(tab==1)sonos.hide();
         if(tab==2)podcasts.hide();
         if(tab==3)music.hide();
@@ -770,6 +776,7 @@ public final class MainActivity extends Activity {
         if(visible) render();
     }
     @Override protected void onDestroy(){
+        if(updates!=null)updates.destroy();
         if(podcasts!=null)podcasts.destroy();
         if(librarySettings!=null)librarySettings.close();
         if(music!=null) music.destroy();
@@ -885,8 +892,16 @@ public final class MainActivity extends Activity {
                 Artwork.refresh(this,true);
             }).setNegativeButton("Cancel",null).show();
     }
+    void updateSettingsIcon(){
+        if(settingsIcon==null||updates==null)return;
+        boolean available=updates.available();
+        settingsIcon.set("settings",available?MINT:SOFT);
+        settingsIcon.setContentDescription(available?"Settings and help, update available":"Settings and help");
+    }
     private void settings() {
-        String[] menu={"Enter speaker IP","Connection details","Using SoYes","Audio permissions","About SoYes","Play test chime",
+        String[] menu={"Enter speaker IP","Connection details",
+            updates.available()?"Update available":"Updates   ·   "+updates.installed,
+            "Using SoYes","Audio permissions","About SoYes","Play test chime",
             "Auto-mute phone   ·   "+(StreamControls.autoMute(this)?"On":"Off"),
             "Visualiser   ·   "+(monitor.spectrum?"Spectrum":"Waveform"), "Add Quick Settings tile",
             "Online album artwork   ·   "+(Artwork.onlineEnabled(house.prefs)?"On":"Off"),
@@ -895,28 +910,29 @@ public final class MainActivity extends Activity {
             switch(which) {
                 case 0: manual(); break;
                 case 1: connection();break;
-                case 6:
+                case 2: updates.show();break;
+                case 7:
                     boolean enabled=StreamControls.autoMute(this);
                     new AlertDialog.Builder(this).setTitle("Auto-mute phone")
                         .setMessage("Mute phone media after sound reaches Sonos. SoYes restores the previous setting when streaming ends. If your phone also silences the captured audio, leave this off.")
                         .setPositiveButton(enabled?"Turn off":"Turn on",(a,i)->StreamControls.autoMute(this,!enabled))
                         .setNegativeButton("Cancel",null).show();break;
-                case 7:
+                case 8:
                     new AlertDialog.Builder(this).setTitle("Audio visualiser")
                         .setSingleChoiceItems(new String[]{"Waveform","Frequency spectrum"},monitor.spectrum?1:0,
                             (dialog,i)->{visual(i==1);dialog.dismiss();}).show();break;
-                case 8: addTile();break;
-                case 9: albumArtwork();break;
-                case 10: new WaveformSettings(this).show();break;
-                case 11: librarySettings();break;
-                case 2: info("Using SoYes","Tap the room below Phone audio to choose a group. Tap the bookmark by Rooms for presets and the speaker icon for mute. Tap the graph to switch visualiser.\n\nTap + to group another room with Main. Tap a tick to remove it. Changes also apply in Sonos and stay in place after streaming stops. Stereo pairs and surrounds stay together.\n\nStart streaming replaces the group's current source. Open your music or podcast app and press play. Allow a few seconds for buffering. The phone may play locally too. Tap Mute phone to silence phone media separately. On some devices this may also silence capture.\n\nIf the waveform stays flat, try another audio app. Apps can prevent Android from sharing their audio."); break;
-                case 3:
+                case 9: addTile();break;
+                case 10: albumArtwork();break;
+                case 11: new WaveformSettings(this).show();break;
+                case 12: librarySettings();break;
+                case 3: info("Using SoYes","Tap the room below Phone audio to choose a group. Tap the bookmark by Rooms for presets and the speaker icon for mute. Tap the graph to switch visualiser.\n\nTap + to group another room with Main. Tap a tick to remove it. Changes also apply in Sonos and stay in place after streaming stops. Stereo pairs and surrounds stay together.\n\nStart streaming replaces the group's current source. Open your music or podcast app and press play. Allow a few seconds for buffering. The phone may play locally too. Tap Mute phone to silence phone media separately. On some devices this may also silence capture.\n\nIf the waveform stays flat, try another audio app. Apps can prevent Android from sharing their audio."); break;
+                case 4:
                     new AlertDialog.Builder(this).setTitle("Audio permissions")
                             .setMessage("Android requires audio access and sharing approval. SoYes only reads eligible media playback. It never opens the microphone, captures screen images or saves audio.\n\nAllow notifications for a Stop button while other apps are open.")
                             .setPositiveButton("App settings",(a,i)->startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))))
                             .setNegativeButton("Done",null).show();
                     break;
-                case 5:
+                case 6:
                     if (StreamService.active==null) {
                         info("Play test chime","Start streaming first, then return here to play three soft notes. This checks the connection independently of your music app.");
                     } else {
@@ -926,9 +942,9 @@ public final class MainActivity extends Activity {
                                     main.post(()->Toast.makeText(this,"Could not play the test sound.",Toast.LENGTH_SHORT).show()))).show();
                     }
                     break;
-                case 4:
-                    new AlertDialog.Builder(this).setTitle("SoYes 3.1.1")
-                            .setMessage("Phone audio, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nSoYes is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
+                case 5:
+                    new AlertDialog.Builder(this).setTitle("SoYes "+updates.installed)
+                            .setMessage("Phone audio, video, Sonos controls, podcasts and music from Sonos or Plex. Podcast searches go to Apple. Music search uses a private index on this phone. UK now fetches a public Apple Music chart. Album picks use a bundled Spotify chart snapshot from Kworb. Feed, artwork and episode requests go to their providers. Direct playback shares the episode URL with Sonos.\n\nSoYes is an independent app. It uses Jump3r 1.0.5, a Java port of LAME distributed under LGPL 2.1 or later. Source and rebuild instructions accompany the app.")
                             .setNeutralButton("Licences",(a,i)->licences())
                             .setPositiveButton("Done",null).show();
                     break;

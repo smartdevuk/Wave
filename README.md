@@ -6,7 +6,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 **Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
-**[Try SoYes Preview 3.1.1 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.1.1-preview.1/SoYes-3.1.1-preview.1.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
+**[Download SoYes 3.2.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.2.0/SoYes-3.2.0.apk)** · [Keep using 3.0.0](https://github.com/smartdevuk/Wave/releases/download/v3.0.0/SoYes-3.0.0.apk) · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
 
 [Windows](https://github.com/smartdevuk/SoYes) · [macOS](https://github.com/smartdevuk/SoYes-Mac) · [Linux and Chromebook](https://github.com/smartdevuk/SoYes-Linux)
 
@@ -18,13 +18,15 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 ## Install or update
 
-**SoYes Preview** runs alongside SoYes 3.0.0. Keep the existing app installed. The preview has its own settings, playlists, podcasts and history. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+**Already on 3.1?** Open the signed 3.2.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.2.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
 You’ll need Android 10 or later. Open the downloaded APK and choose **Install** or **Update**. Use the official Sonos app to set up speakers, add music services and install firmware updates.
 
 For future updates, install the same edition over your current copy to preserve your data. If Android rejects an update, [check the installation notes](GUIDE.md#install-or-update) before deleting any data.
 
-## One evening with SoYes Preview
+Open **Settings & help → Updates** to [check for a newer version](GUIDE.md#check-for-updates). Daily checks are optional. You choose when to download and install.
+
+## One evening with SoYes
 
 - **You have 20 minutes.** Tap **Fit to time** beside Quick Play. Choose a genre, review the whole songs that fit, then play or save them.
 - **Someone’s at the door.** Choose **Quiet for a moment**. Restore brings back the earlier levels for speakers that nobody else changed.
@@ -90,11 +92,11 @@ Chart matching happens on your phone. Chart providers don’t receive your track
 
 ```sh
 python3 tools/fetch_covers.py
-SOYES_PREVIEW=1 ./build-local.sh
+SOYES_DISTRIBUTION=1 ./build-local.sh
 ./tests/test-all.sh
 ```
 
-The local build produces `out/SoYes.apk` signed with your own key. It targets the preview ID. Use a separate device or emulator if you already have the official preview installed. See [build instructions](GUIDE.md#building) and [Android tests](GUIDE.md#verification).
+The local build produces `out/SoYes.apk` signed with your own key. It targets the distribution ID. Use a separate device or emulator if you already have the official release installed. See [build instructions](GUIDE.md#building) and [Android tests](GUIDE.md#verification).
 
 ## Credits
 
