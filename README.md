@@ -6,7 +6,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 **Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
-**[Download SoYes 3.4.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.4.0/SoYes-3.4.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
+**[Download SoYes 3.5.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.5.0/SoYes-3.5.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
 
 [Windows](https://github.com/smartdevuk/SoYes) · [macOS](https://github.com/smartdevuk/SoYes-Mac) · [Linux and Chromebook](https://github.com/smartdevuk/SoYes-Linux)
 
@@ -18,7 +18,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 ## Install or update
 
-**Already on 3.1, 3.2 or 3.3?** Open the signed 3.4.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.4.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+**Already on 3.1, 3.2, 3.3 or 3.4?** Open the signed 3.5.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.5.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
 You’ll need Android 10 or later. Open the downloaded APK and choose **Install** or **Update**. Use the official Sonos app to set up speakers, add music services and install firmware updates.
 
@@ -41,7 +41,9 @@ Open **Settings & help → Updates** to [check for a newer version](GUIDE.md#che
 
 Tap **Video → Try the 20s clip**. Check the speaker volume first. Adjust the picture until the chime sounds as the dot crosses the centre. The clip is included in the app.
 
-**[Watch YouTube in SoYes](GUIDE.md#watch-youtube-in-soyes).** Choose a room and open **Video**. Search by name or paste a link, including a start time. Pick a video and choose **Measure** to match three chimes to your speakers, or **Play on** to start watching. Switch to full screen, scrub or jump ten seconds in either direction. Your YouTube picture delay is saved per room, up to three seconds. Use **Share → SoYes** to bring in a link from YouTube or ADiOS.
+**[Watch YouTube in SoYes](GUIDE.md#watch-youtube-in-soyes).** Choose a room and open **Video**. Search by name or paste a link, including a start time. Pick a video and choose **Measure** to match three chimes to your speakers, or **Play on** to start watching. Switch to full screen, scrub or jump ten seconds in either direction. Your YouTube picture delay is saved per room, up to seven seconds. Use **Share → SoYes** to bring in a link from YouTube or ADiOS.
+
+**Syncing with Sonos** shows how long until the picture starts. Watch the ring count down in seconds and milliseconds after pressing Play or jumping to another scene. This works for both local files and YouTube.
 
 **Android tablets** keep the room mixer beside your music when the window is wide enough. An iPad can use the [desktop app’s temporary browser remote](https://github.com/smartdevuk/SoYes/blob/main/GUIDE.md#listen-together).
 

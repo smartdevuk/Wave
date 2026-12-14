@@ -11,7 +11,7 @@ rm -rf out/classes out/gen out/dex
 mkdir -p out/{classes,gen,dex}
 "$bt/aapt2" compile --dir "$src/res" -o "$out/res.zip"
 name=SoYes
-version=3.4.0
+version=3.5.0
 rename=()
 # Preserve the installed 3.1 ID. The old build flag is accepted for local scripts.
 if [[ "${SOYES_DISTRIBUTION:-${SOYES_PREVIEW:-}}" == 1 ]]; then
@@ -19,7 +19,7 @@ if [[ "${SOYES_DISTRIBUTION:-${SOYES_PREVIEW:-}}" == 1 ]]; then
 fi
 sed 's/<manifest /<manifest package="uk.smartdev.wave" /' "$src/AndroidManifest.xml" | sed "s|@string/app_name|$name|g" > "$out/AndroidManifest.xml"
 "$bt/aapt2" link -0 mp4 -o "$out/resources.apk" -I "$platform" --min-sdk-version 29 --target-sdk-version 35 \
-  --version-code 19 --version-name "$version" "${rename[@]}" --manifest "$out/AndroidManifest.xml" \
+  --version-code 20 --version-name "$version" "${rename[@]}" --manifest "$out/AndroidManifest.xml" \
   --java "$out/gen" -A "$src/assets" "$out/res.zip"
 javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$platform:$bt/core-lambda-stubs.jar" -classpath "app/libs/*" \
   -d "$out/classes" $(find "$src/java" "$out/gen" -name '*.java')

@@ -24,6 +24,9 @@ public final class VideoActivity extends Activity {
     private SeekBar progress;
     private TextView play,offset,time,measure,back,forward,hint;
     private Icon full;
+    private SyncDial dial;
+    private String lastStatus="",lastAction="",totalTime;
+    private int lastSecond=-1;
     private boolean immersive,touching,cancelling;
     private GestureDetector gestures;
     private final Runnable hide=()->{
@@ -75,6 +78,7 @@ public final class VideoActivity extends Activity {
     private void fail(String message,boolean retry){
         if(failed||isFinishing())return;
         failed=true;problem=message;main.removeCallbacks(update);
+        if(dial!=null)dial.hide();
         if(audio!=null)audio.close();
         if(screen!=null)screen.close();
         AlertDialog.Builder dialog=new AlertDialog.Builder(this)
@@ -143,14 +147,14 @@ public final class VideoActivity extends Activity {
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
             v.setPadding(i.left,i.top,i.right,i.bottom);return in;
         });
-        screen=new VideoFrames(this,file,movie==null?null:movie.video,new VideoFrames.Listener(){
+        screen=new VideoFrames(this,file,movie,new VideoFrames.Listener(){
             @Override public void failed(){
                 fail(movie==null?"Android cannot play this video. Try a local MP4 with stereo AAC.":
                     "The video stopped loading. Check your connection or try a different video.",movie!=null&&audio==null);
             }
             @Override public void prepared(int length){
                 if(isFinishing()||released||failed)return;
-                duration=length;progress.setMax(duration);
+                duration=length;progress.setMax(duration);totalTime=clock(duration);
                 if(audio!=null){screen.follow(audio,delay);return;}
                 if(movie==null)connect(file,lead,phone,false);
                 else {
@@ -160,6 +164,8 @@ public final class VideoActivity extends Activity {
             }
         });
         root.addView(screen,new FrameLayout.LayoutParams(MATCH_PARENT,MATCH_PARENT,Gravity.CENTER));
+        dial=new SyncDial(this);
+        root.addView(dial,new FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.CENTER));
         hint=label("",18,INK);hint.setBackgroundColor(0xe50b151d);
         hint.setPadding(dp(15),dp(8),dp(15),dp(8));hint.setVisibility(View.GONE);
         root.addView(hint,new FrameLayout.LayoutParams(WRAP_CONTENT,WRAP_CONTENT,Gravity.CENTER));
@@ -168,12 +174,20 @@ public final class VideoActivity extends Activity {
                 new int[]{0x00090c11,0xe8090c11,0xfa090c11}));
         controls.setPadding(dp(8),dp(18),dp(8),dp(6));
         root.addView(controls,new FrameLayout.LayoutParams(MATCH_PARENT,WRAP_CONTENT,Gravity.BOTTOM));
+        // Keep the dial above the controls even in a short landscape
+        // window. Never reserve room for it in the picture itself.
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int above=controls.getVisibility()==View.VISIBLE?controls.getTop()+dp(8):v.getHeight()-v.getPaddingBottom();
+            int centre=dial.getTop()+dial.getHeight()/2;
+            int y=Math.max(v.getPaddingTop()+dial.getHeight()/2,Math.min(centre,above-dial.getHeight()/2));
+            dial.setTranslationY(y-centre);
+        });
         time=label("Connecting to "+lead.name+"…",13,INK);time.setShadowLayer(5,0,1,0xff000000);time.setSingleLine();
         time.setEllipsize(android.text.TextUtils.TruncateAt.START);controls.addView(time);
         progress=new SeekBar(this);progress.setContentDescription("Video position");
         progress.setEnabled(false);controls.addView(progress,MATCH_PARENT,dp(44));
         progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-            public void onStartTrackingTouch(SeekBar b){dragging=true;main.removeCallbacks(hide);}
+            public void onStartTrackingTouch(SeekBar b){dragging=true;lastSecond=-1;dial.hide();main.removeCallbacks(hide);}
             public void onProgressChanged(SeekBar b,int p,boolean user){
                 if(!user||audio==null)return;
                 time.setText(clock(p)+" / "+clock(duration));
@@ -280,7 +294,7 @@ public final class VideoActivity extends Activity {
             measureWhenReady=measuring;
             startWhenReady=!measuring;
         }
-        screen.follow(audio,delay);audio.start();main.post(update);
+        screen.follow(audio,delay);audio.start();refresh();
     }
     private String clock(int ms){
         return duration>=3600000?String.format(Locale.UK,"%d:%02d:%02d",ms/3600000,ms/60000%60,ms/1000%60):
@@ -300,20 +314,23 @@ public final class VideoActivity extends Activity {
         if(audio==null||!audio.ready)return;
         if(audio.finished)audio.jump(0);
         audio.playing=!audio.playing;
-        reveal();
+        reveal();refresh();
     }
     private void jump(int ms){
         if(audio==null||!audio.ready)return;
         int target=Math.max(0,Math.min(duration-50,ms));
         audio.jump(target);
         progress.setProgress(target);
-        time.setText(clock(target)+" / "+clock(duration));
-        reveal();
+        lastSecond=-1;
+        reveal();refresh();
     }
     private void skip(int amount){
         if(audio==null||!audio.ready||dragging)return;
         int pos=audio.timeline.at(SystemClock.elapsedRealtime(),delay).ms;
         jump(pos+amount);
+        // When playing, the dial and timeline already confirm the new
+        // destination. Avoid placing a second hint over the countdown.
+        if(audio.playing)return;
         hint.setText((amount<0?"−10 s":"+10 s")+"   "+clock(progress.getProgress()));
         hint.setVisibility(View.VISIBLE);
         main.removeCallbacks(clearHint);main.postDelayed(clearHint,750);
@@ -363,6 +380,7 @@ public final class VideoActivity extends Activity {
                 volumeKey=key;
                 audio.volume(key==KeyEvent.KEYCODE_VOLUME_UP?2:-2,value->main.post(()->{
                     if(isFinishing()||audio==null||audio.closed)return;
+                    dial.hide();
                     hint.setText(value<0?"Check the selected rooms":"Sonos volume  "+value);
                     hint.setVisibility(View.VISIBLE);main.removeCallbacks(clearHint);main.postDelayed(clearHint,1200);
                 }));
@@ -396,6 +414,7 @@ public final class VideoActivity extends Activity {
         delay=Math.min(maximum,SyncClock.clamp(value));showDelay();
         House.get(this).prefs.edit().putInt(key,delay).apply();
         if(screen!=null)screen.follow(audio,delay);
+        refresh();
     }
     private void fineTune(){
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
@@ -416,11 +435,16 @@ public final class VideoActivity extends Activity {
     private void calibrate(){
         if(audio==null||!audio.ready)return;
         audio.playing=false;
+        dial.hide();
         if(test!=null)test.close();
         test=new DelayTest(this,audio.cue,()->audio!=null&&audio.ready&&!audio.closed,maximum,this::adjust);
     }
+    private void refresh(){
+        main.removeCallbacks(update);
+        main.post(update);
+    }
     private void sync(){
-        if(!prepared||failed||isFinishing())return;
+        if(!prepared||released||failed||isFinishing())return;
         if(!audio.error.isEmpty()){fail(audio.error);return;}
         if(movie!=null&&audio.waitingForFrame())audio.frameAt(screen.displayedMillis());
         boolean ready=audio.ready;
@@ -432,19 +456,39 @@ public final class VideoActivity extends Activity {
             measureWhenReady=false;
             calibrate();
         }
-        play.setEnabled(ready);measure.setEnabled(ready);progress.setEnabled(ready);
-        back.setEnabled(ready);forward.setEnabled(ready);
+        if(play.isEnabled()!=ready){
+            play.setEnabled(ready);measure.setEnabled(ready);progress.setEnabled(ready);
+            back.setEnabled(ready);forward.setEnabled(ready);
+        }
         if(!ready||audio.finished)reveal();
         long now=SystemClock.elapsedRealtime();
         SyncClock.Picture p=audio.timeline.at(now,delay);
-        play.setText(!ready?"Wait…":audio.playing?"Pause":audio.finished?"Replay":"Play");
+        boolean playing=audio.playing;
+        String action=!ready?"Wait…":playing?"Pause":audio.finished?"Replay":"Play";
+        if(!lastAction.equals(action)){lastAction=action;play.setText(action);}
+        boolean waiting=audio.waitingForFrame();
+        boolean pending=ready&&!p.moving&&(playing||audio.finished);
+        long due=pending&&!waiting?audio.timeline.startsAt(now,delay):0;
         if(!dragging){
             progress.setProgress(p.ms);
-            String hint=!ready?"Connecting…":audio.waitingForFrame()?"Finding frame…":audio.playing&&!p.moving?"Buffering…":
-                    !audio.playing&&p.moving?"Playing buffered audio…":audio.room.name;
-            time.setText(hint+"   ·   "+clock(p.ms)+" / "+clock(duration));
+            String status=!ready?"Connecting…":waiting?"Finding frame…":
+                    !playing&&p.moving?"Playing buffered audio…":audio.room.name;
+            // Only the progress bar changes at 10 Hz. Avoid reformatting
+            // timestamps or measuring labels ten times per second.
+            if(p.ms/1000!=lastSecond||!lastStatus.equals(status)){
+                lastSecond=p.ms/1000;lastStatus=status;
+                time.setText(status+"   ·   "+clock(p.ms)+" / "+totalTime);
+            }
         }
-        main.postDelayed(update,100);
+        if(dragging||hint.getVisibility()==View.VISIBLE||isFinishing())dial.hide();
+        else if(!ready)dial.show("Connecting to Sonos…",0,delay);
+        else if(waiting)dial.show("Finding frame…",0,delay);
+        else if(due>0)dial.show(null,due,delay);
+        else if(pending&&playing)dial.show("Preparing video…",0,delay);
+        else dial.hide();
+        // Poll promptly only until the first real audio sample arrives.
+        // The dial follows its absolute deadline independently of this loop.
+        main.postDelayed(update,pending&&playing&&due==0&&!waiting?26:100);
     }
     @Override protected void onPause(){
         if(test!=null)test.close();
@@ -459,6 +503,7 @@ public final class VideoActivity extends Activity {
         released=true;
         if(opening!=null)opening.interrupt();
         prepared=false;main.removeCallbacksAndMessages(null);
+        if(dial!=null)dial.hide();
         if(audio!=null){audio.close();audio=null;}
         if(screen!=null)screen.close();
     }

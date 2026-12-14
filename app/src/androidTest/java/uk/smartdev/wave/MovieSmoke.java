@@ -25,6 +25,7 @@ public final class MovieSmoke extends Instrumentation {
     private volatile boolean stopped;
     private volatile int roomVolume=23;
     private boolean builtIn,landscape,online,search,showcase;
+    private int delay=600;
     private final ByteArrayOutputStream radio=new ByteArrayOutputStream();
     private final AtomicInteger bytes=new AtomicInteger();
     private Activity player;
@@ -38,6 +39,8 @@ public final class MovieSmoke extends Instrumentation {
         online=args!=null&&"true".equals(args.getString("online"));
         showcase=args!=null&&"true".equals(args.getString("showcase"));
         search=args!=null&&"true".equals(args.getString("search"));
+        if(args!=null&&args.containsKey("delay"))
+            delay=Math.min(online?YouTube.MAX_DELAY:SyncClock.MAX_DELAY,Math.max(0,Integer.parseInt(args.getString("delay"))));
         start();
     }
     @Override public void onStart(){
@@ -60,7 +63,7 @@ public final class MovieSmoke extends Instrumentation {
                         House h=House.get(context);
                         h.rooms=Collections.singletonList(new Sonos.Room(ID,"Lab",ip,ID));h.selected=ID;
                         h.busy="Video test";h.problem="";
-                        h.prefs.edit().putInt(YouTube.setting(ID),600).apply();
+                        h.prefs.edit().putInt(YouTube.setting(ID),delay).apply();
                     });
                     if(showcase){
                         exerciseSearch(context);
@@ -93,7 +96,7 @@ public final class MovieSmoke extends Instrumentation {
                 runOnMainSync(()->{
                     House h=House.get(context);
                     h.rooms=Collections.singletonList(new Sonos.Room(ID,"Lab",ip,ID));h.selected=ID;
-                    h.prefs.edit().putInt(VideoActivity.setting(ID),600).apply();
+                    h.prefs.edit().putInt(VideoActivity.setting(ID),delay).apply();
                 });
                 player=startActivitySync(new Intent(context,VideoActivity.class).setData(builtIn?VideoActivity.testClip(context):document).putExtra("room",ID)
                     .putStringArrayListExtra("members",new ArrayList<>(Collections.singletonList(ID)))
@@ -105,6 +108,14 @@ public final class MovieSmoke extends Instrumentation {
                     runOnMainSync(()->player.setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
                     await(()->player.getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE,"rotate tablet");
                     Thread.sleep(500);
+                }
+                if(delay>=3000){
+                    sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_K);
+                    String timing=exerciseCountdown();
+                    runOnMainSync(player::finish);
+                    await(()->stopped,"end countdown session");
+                    result.putString("stream","PASS local "+timing);
+                    return;
                 }
                 if(builtIn&&Math.abs(audio.duration-20000)>300)throw new AssertionError("Built-in clip missing");
                 runOnMainSync(()->{
@@ -195,7 +206,10 @@ public final class MovieSmoke extends Instrumentation {
                 await(()->Math.abs(screen.displayedMillis()-held)<65,"cancelled scrub");
                 if(audio.timeline.version()!=version)throw new AssertionError("Cancelled drag moved soundtrack");
                 press=SystemClock.uptimeMillis();
-                drag(bar,press,MotionEvent.ACTION_DOWN,.15f);
+                // Start away from the current thumb. Android preserves
+                // the grab offset for a finger placed on the thumb, so
+                // the same finger position can otherwise mean two times.
+                drag(bar,press,MotionEvent.ACTION_DOWN,.85f);
                 for(int i=1;i<=12;i++)drag(bar,press,MotionEvent.ACTION_MOVE,.15f+i*.05f);
                 drag(bar,press,MotionEvent.ACTION_MOVE,.42f);
                 int release=bar.getProgress();
@@ -300,6 +314,7 @@ public final class MovieSmoke extends Instrumentation {
         }
         runOnMainSync(()->((android.view.View)field("startOnline")).performClick());
         await(()->{audio=(VideoAudio)field("audio");return audio!=null&&audio.ready;},"connect online");
+        if(delay>=3000)return ((YouTube.Movie)field("movie")).quality+" "+exerciseCountdown();
         VideoFrames frames=(VideoFrames)field("screen");
         await(()->audio.playing&&point().moving&&point().ms>=(search?1200:32200),"play from link or search");
         await(()->Math.abs(frames.displayedMillis()-point().ms)<140,"video near audio clock");
@@ -331,6 +346,12 @@ public final class MovieSmoke extends Instrumentation {
         if(!measure.isEnabled())throw new AssertionError("No Measure");
         runOnMainSync(measure::performClick);
         await(()->field("test")!=null&&!audio.playing,"Measure");
+        int measured=measureAfter(625);
+        if(measured<390||measured>575||House.get(player).prefs.getInt(YouTube.setting(ID),-1)!=measured)
+            throw new AssertionError("Online delay "+measured);
+        return ((YouTube.Movie)field("movie")).quality+" frames="+count+" held="+held+" target="+target+" seek="+took+"ms measured="+measured+"ms";
+    }
+    private int measureAfter(int tapDelay)throws Exception{
         DelayTest calibration=(DelayTest)field("test");
         java.lang.reflect.Field command=DelayTest.class.getDeclaredField("action");
         command.setAccessible(true);
@@ -338,15 +359,66 @@ public final class MovieSmoke extends Instrumentation {
         runOnMainSync(action::performClick);
         for(int i=0;i<3;i++){
             await(()->"I hear it".contentEquals(action.getText())&&audio.cue.start()>=0,"cue "+i);
-            Thread.sleep(625);
+            Thread.sleep(Math.max(0,audio.cue.start()+tapDelay-SystemClock.elapsedRealtime()));
             runOnMainSync(action::performClick);
         }
         await(()->action.getText().toString().startsWith("Use "),"calibration accepted");
         runOnMainSync(action::performClick);
-        int measured=(int)field("delay");
-        if(measured<390||measured>575||House.get(player).prefs.getInt(YouTube.setting(ID),-1)!=measured)
-            throw new AssertionError("Online delay "+measured);
-        return ((YouTube.Movie)field("movie")).quality+" frames="+count+" held="+held+" target="+target+" seek="+took+"ms measured="+measured+"ms";
+        return (int)field("delay");
+    }
+    private long nextPicture(String stage)throws Exception{
+        SyncDial dial=(SyncDial)field("dial");
+        await(()->dial.getVisibility()==android.view.View.VISIBLE&&dial.remaining()>0,stage+" countdown");
+        long now=SystemClock.elapsedRealtime(),left=dial.remaining();
+        if(left<delay-900||left>delay||point().moving)throw new AssertionError(stage+" left "+left);
+        Thread.sleep(400);
+        if(dial.remaining()>=left-300)throw new AssertionError("Timer did not advance");
+        await(()->point().moving,stage+" picture");
+        long difference=SystemClock.elapsedRealtime()-now-left;
+        if(Math.abs(difference)>220)throw new AssertionError(stage+" timer error "+difference);
+        await(()->dial.getVisibility()!=android.view.View.VISIBLE,stage+" timer hidden");
+        return difference;
+    }
+    private String exerciseCountdown()throws Exception{
+        if((int)field("delay")!=delay)throw new AssertionError("Unexpected delay");
+        VideoFrames frames=(VideoFrames)field("screen");
+        long playError=nextPicture("Play");
+        await(()->Math.abs(frames.displayedMillis()-point().ms)<160,"picture follows timing");
+        Thread.sleep(1100);
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_F);
+        await(this::immersive,"enter fullscreen");
+        long seekFrom=SystemClock.elapsedRealtime();
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_5);
+        int half=audio.duration/2;
+        await(()->Math.abs(frames.displayedMillis()-half)<125,"new frame");
+        long seekTime=SystemClock.elapsedRealtime()-seekFrom;
+        long seekError=nextPicture("Seek");
+        if(Math.abs(frames.displayedMillis()-point().ms)>180)throw new AssertionError("Picture after seek");
+        Thread.sleep(850);
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_ESCAPE);
+        await(()->!immersive(),"exit fullscreen");
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_2);
+        SyncDial dial=(SyncDial)field("dial");
+        await(()->dial.remaining()>0,"second seek");
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_K);
+        await(()->dial.remaining()==0&&!audio.playing,"cancel on pause");
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_3);
+        await(()->!audio.waitingForFrame()&&Math.abs(frames.displayedMillis()-audio.duration*.3)<135,"paused frame");
+        Thread.sleep(300);
+        if(audio.playing||point().moving||dial.remaining()>0)throw new AssertionError("Paused seek started");
+        sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_K);
+        await(()->dial.remaining()>0,"resume");
+        runOnMainSync(()->((android.view.View)field("measure")).performClick());
+        await(()->field("test")!=null&&!audio.playing&&dial.remaining()==0,"Measure cancels timer");
+        String result="delay="+delay+"ms countdown differences="+playError+"/"+seekError+"ms seekFrame="+seekTime+"ms pause, resume and Measure";
+        if(online){
+            int expected=delay==7000?7000:5400;
+            int measured=measureAfter(expected==7000?7350:5580);
+            if(Math.abs(measured-expected)>80||measured>7000||House.get(player).prefs.getInt(YouTube.setting(ID),-1)!=measured)
+                throw new AssertionError("Long YouTube delay "+measured);
+            result+=" measured="+measured+"ms";
+        }
+        return result;
     }
     private void drag(SeekBar bar,long start,int action,float fraction){
         int[] pos=new int[2];runOnMainSync(()->bar.getLocationInWindow(pos));
@@ -365,7 +437,7 @@ public final class MovieSmoke extends Instrumentation {
             field.setAccessible(true);return field.getBoolean(player);
         }catch(Exception e){throw new AssertionError(e);}
     }
-    private SyncClock.Picture point(){return audio.timeline.at(SystemClock.elapsedRealtime(),600);}
+    private SyncClock.Picture point(){return audio.timeline.at(SystemClock.elapsedRealtime(),delay);}
     private void await(BooleanSupplier check,String task)throws Exception{
         for(int i=0;i<320;i++){
             if(online&&!showcase&&player!=null&&Boolean.TRUE.equals(field("failed")))throw new AssertionError("Playback failed at "+task+": "+field("problem"));

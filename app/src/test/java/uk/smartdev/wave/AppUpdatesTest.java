@@ -61,7 +61,7 @@ public final class AppUpdatesTest {
                 if(calls.incrementAndGet()>1)throw new IOException("offline");
                 return AppUpdates.parse(JSON);
             });
-            assertEquals("3.4.0",updates.installed);
+            assertEquals("3.5.0",updates.installed);
             updates.start();idle(3000);
             assertEquals(0,calls.get());
             updates.enable(true);

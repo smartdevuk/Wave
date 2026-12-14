@@ -80,7 +80,8 @@ public class WatchInSoYesTest {
     @Test public void onlineTimingIsCappedAndDoesNotOverwriteLocalFilmDelay(){
         assertEquals(0,YouTube.clamp(-1000));
         assertEquals(1250,YouTube.clamp(1250));
-        assertEquals(3000,YouTube.clamp(8000));
+        assertEquals(5400,YouTube.clamp(5400));
+        assertEquals(7000,YouTube.clamp(8000));
         assertNotEquals(VideoActivity.setting("lab"),YouTube.setting("lab"));
         assertNotEquals(YouTube.setting("lab"),YouTube.setting("other"));
     }

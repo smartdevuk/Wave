@@ -22,11 +22,32 @@ final class TrackSource extends MediaDataSource {
     TrackSource(YouTube.Track t){this(t,TrackSource::request);}
     TrackSource(YouTube.Track t,Fetch f){track=t;fetch=f;}
 
-    static void probe(YouTube.Track track)throws IOException{
-        long start=track.size/2;
-        request(track,start,(int)Math.min(1024,track.size-start));
+    // Validate both tracks in parallel before touching the room. Probe
+    // away from the header so a readable first frame cannot mask a bad seek.
+    static void probe(YouTube.Track video,YouTube.Track audio,Fetch fetch)throws IOException{
+        if(video==audio){probe(video,fetch);return;}
+        FutureTask<Void> sound=new FutureTask<>(()->{probe(audio,fetch);return null;});
+        new Thread(sound,"SoYes check soundtrack").start();
+        try{
+            probe(video,fetch);
+            sound.get(15,TimeUnit.SECONDS);
+        }catch(ExecutionException e){
+            if(e.getCause() instanceof IOException)throw (IOException)e.getCause();
+            throw new IOException("Soundtrack unavailable");
+        }catch(InterruptedException e){
+            Thread.currentThread().interrupt();throw new InterruptedIOException();
+        }catch(TimeoutException e){
+            throw new IOException("Soundtrack timed out");
+        }finally{
+            sound.cancel(true);
+        }
     }
-    private static byte[] request(YouTube.Track track,long start,int count)throws IOException{
+    private static void probe(YouTube.Track track,Fetch fetch)throws IOException{
+        long start=track.size/2;
+        int size=(int)Math.min(1024,track.size-start);
+        if(fetch.get(track,start,size).length!=size)throw new EOFException();
+    }
+    static byte[] request(YouTube.Track track,long start,int count)throws IOException{
         String address=track.url;
         long end=start+count-1;
         for(int i=0;i<4;i++){

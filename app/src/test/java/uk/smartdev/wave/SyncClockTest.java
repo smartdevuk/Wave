@@ -5,6 +5,44 @@ import java.util.Arrays;
 import java.util.Random;
 
 public class SyncClockTest {
+    @Test public void longDelayUsesFirstMovingAudioAndResetsOnEveryJump(){
+        assertEquals(5400,SyncClock.estimate(new int[]{5580,5620,5560}));
+        SyncClock c=new SyncClock();
+        c.reset(31000);
+        for(int i=0;i<1100;i++)c.push(i*26L,31000,false);
+        assertEquals(0,c.startsAt(29000,5400));
+        for(int i=0;i<40;i++)c.push(30000+i*26L,31000+i*26L,true);
+        assertEquals(35400,c.startsAt(31020,5400));
+        assertEquals(37000,c.startsAt(31020,7000));
+        assertEquals(0,c.startsAt(31020,0));
+        assertFalse(c.at(36999,7000).moving);
+        assertTrue(c.at(37000,7000).moving);
+        assertEquals(31005,c.at(37005,7000).ms);
+        c.reset(62300);
+        c.push(40000,62300,true);
+        c.reset(90000);
+        c.push(41000,90000,false);
+        assertEquals(0,c.startsAt(41200,7000));
+        assertEquals(90000,c.at(41200,7000).ms);
+        c.push(43000,90000,true);
+        assertEquals(50000,c.startsAt(43500,7000));
+        assertEquals(0,c.startsAt(50000,7000));
+    }
+    @Test public void wrappedHistoryTracksAFullLocalDelayAndSeveralShortResumes(){
+        SyncClock c=new SyncClock();
+        for(int i=0;i<2000;i++)c.push(i*26L,i*26L,true);
+        long now=1999*26L;
+        assertEquals(now-8000,c.at(now,8000).ms);
+        c.reset(600);
+        c.push(now,600,true);
+        c.push(now+100,700,false);
+        c.push(now+300,700,true);
+        assertEquals(now+5400,c.startsAt(now+350,5400));
+        assertTrue(c.at(now+5400,5400).moving);
+        assertFalse(c.at(now+5500,5400).moving);
+        assertEquals(now+5700,c.startsAt(now+5500,5400));
+        assertTrue(c.at(now+5700,5400).moving);
+    }
     @Test public void seekShowsTargetAtOnceAndRejectsOldDecoderWork(){
         SyncClock c=new SyncClock();
         long prior=c.version();

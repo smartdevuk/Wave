@@ -113,7 +113,8 @@ final class VideoAudio implements AutoCloseable,Runnable {
                 catch(Exception e){if(!closed)error="Couldn’t start Sonos. Check the room and Wi-Fi.";}
             },"SoYes movie connection");
             connect.start();
-            short[] pcm=new short[SyncClock.FRAME*2];
+            short[] pcm=new short[SyncClock.FRAME*2],first=new short[pcm.length];
+            int primed=-1;
             long next=System.nanoTime(),started=SystemClock.elapsedRealtime(),last=started,connected=0;
             while(!closed&&error.isEmpty()){
                 long now=SystemClock.elapsedRealtime();
@@ -133,6 +134,10 @@ final class VideoAudio implements AutoCloseable,Runnable {
                 }
                 if(target>=0){
                     d.seek(target);
+                    // Fetch and decode the new soundtrack while the picture
+                    // catches up. Keep this frame private until the matching
+                    // picture has arrived. A newer jump supersedes both.
+                    primed=track==null?-1:d.read(first);
                     cursor=target*(long)SyncClock.RATE/1000;
                 }
                 int position=(int)(cursor*1000/SyncClock.RATE);
@@ -146,7 +151,11 @@ final class VideoAudio implements AutoCloseable,Runnable {
                 Arrays.fill(pcm,(short)0);
                 boolean lastFrame=false;
                 if(advancing){
-                    int used=d.read(pcm);
+                    int used;
+                    if(primed>=0){
+                        used=primed;primed=-1;
+                        System.arraycopy(first,0,pcm,0,used);
+                    }else used=d.read(pcm);
                     cursor+=used/2;
                     lastFrame=used<pcm.length||position>=duration;
                 }

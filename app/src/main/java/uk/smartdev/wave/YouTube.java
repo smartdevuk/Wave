@@ -18,7 +18,7 @@ import java.util.*;
 /** A signed-out catalogue and VOD source. All requests run off the UI thread.
  * The unofficial YouTube endpoint can change independently of the player. */
 final class YouTube {
-    static final int MAX_DELAY=3000;
+    static final int MAX_DELAY=7000;
     static String setting(String id){return "webPictureDelay:"+id;}
     static int clamp(int n){return Math.min(MAX_DELAY,SyncClock.clamp(n));}
 
@@ -84,7 +84,7 @@ final class YouTube {
         HttpURLConnection c=(HttpURLConnection)new URL(address).openConnection();
         c.setInstanceFollowRedirects(false);
         c.setUseCaches(false);c.setConnectTimeout(6500);c.setReadTimeout(8500);
-        c.setRequestProperty("User-Agent","SoYes/3.4");
+        c.setRequestProperty("User-Agent","SoYes/3.5");
         return c;
     }
     private static JSONObject api(String method,JSONObject params)throws IOException,JSONException{
@@ -190,8 +190,7 @@ final class YouTube {
                 .put("contentPlaybackNonce",nonce(12)).put("t",nonce(9)));
         Movie m=select(data,link,preferredHeight);
         // Reject unavailable tracks before replacing anything on Sonos.
-        TrackSource.probe(m.video);
-        if(m.audio!=m.video)TrackSource.probe(m.audio);
+        TrackSource.probe(m.video,m.audio,TrackSource::request);
         return m;
     }
     static boolean trusted(String address){

@@ -8,11 +8,37 @@ import org.robolectric.annotation.Config;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.*;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=35)
 public class YouTubeTest {
+    @Test public void probesOverlapAndKeepStreamErrors()throws Exception{
+        YouTube.Track v=new YouTube.Track("","video/mp4",8000,30000);
+        YouTube.Track a=new YouTube.Track("","audio/mp4",4000,30000);
+        CountDownLatch started=new CountDownLatch(2);
+        TrackSource.probe(v,a,(track,first,n)->{
+            started.countDown();
+            try{
+                if(!started.await(3,TimeUnit.SECONDS))throw new IOException("Probes ran sequentially");
+            }catch(InterruptedException e){throw new IOException(e);}
+            assertEquals(track.size/2,first);
+            assertEquals(1024,n);
+            return new byte[n];
+        });
+        try{
+            TrackSource.probe(v,a,(track,first,n)->{
+                if(track==a)throw new YouTube.Problem(YouTube.STREAM_ERROR);
+                return new byte[n];
+            });
+            fail("Required both tracks");
+        }catch(YouTube.Problem e){assertTrue(YouTube.canRetry(e));}
+        AtomicInteger requests=new AtomicInteger();
+        TrackSource.probe(v,v,(track,first,n)->{requests.incrementAndGet();return new byte[n];});
+        assertEquals(1,requests.get());
+    }
     @Test public void retryOnlyForStreamAndTransportFailures(){
         assertTrue(YouTube.canRetry(new IOException("transport")));
         assertTrue(YouTube.canRetry(new YouTube.Problem(YouTube.STREAM_ERROR)));

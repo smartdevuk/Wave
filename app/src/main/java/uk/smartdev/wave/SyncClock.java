@@ -32,16 +32,36 @@ final class SyncClock {
         head=(head+1)%times.length;
         size=Math.min(times.length,size+1);
     }
+    // Index from the oldest sample, even after the ring wraps. A long
+    // delay used to scan hundreds of entries for every decoded picture.
+    private int slot(int offset){return (head+times.length-size+offset)%times.length;}
+    private int upperBound(long wanted){
+        int lo=0,hi=size;
+        while(lo<hi){
+            int mid=(lo+hi)>>>1;
+            if(times[slot(mid)]<=wanted)lo=mid+1;
+            else hi=mid;
+        }
+        return lo;
+    }
     synchronized Picture at(long now,int delay){
         long wanted=now-clamp(delay);
-        for(int n=0;n<size;n++){
-            int i=(head+times.length-n-1)%times.length;
-            long age=wanted-times[i];
-            if(age<0)continue;
-            boolean active=playing[i]&&age<100;
-            return new Picture((int)(pts[i]+(playing[i]?Math.min(26,age):0)),active);
+        int end=upperBound(wanted);
+        if(end==0)return new Picture(anchor,false);
+        int i=slot(end-1);
+        long age=wanted-times[i];
+        boolean active=playing[i]&&age<100;
+        return new Picture((int)(pts[i]+(playing[i]?Math.min(26,age):0)),active);
+    }
+    // Only moving PCM counts. Connection silence and network waits
+    // never start a timer. reset() invalidates all pending starts.
+    synchronized long startsAt(long now,int delay){
+        int offset=clamp(delay);
+        for(int n=upperBound(now-offset);n<size;n++){
+            int i=slot(n);
+            if(playing[i])return times[i]+offset;
         }
-        return new Picture(anchor,false);
+        return 0;
     }
     static int clamp(int ms){return Math.max(0,Math.min(MAX_DELAY,ms));}
 

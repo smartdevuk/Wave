@@ -26,6 +26,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
     }
     private final Uri file;
     private final YouTube.Track track;
+    private final int startAt;
     private final Context context;
     private final Listener listener;
     private int videoWidth,videoHeight;
@@ -38,9 +39,10 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
     private volatile long displayedUs=-1;
     private volatile int frames;
 
-    VideoFrames(Context activity,Uri file,YouTube.Track track,Listener listener){
+    VideoFrames(Context activity,Uri file,YouTube.Movie movie,Listener listener){
         super(activity);
-        this.track=track;
+        track=movie==null?null:movie.video;
+        startAt=movie==null?0:movie.offset;
         context=activity.getApplicationContext();
         this.file=file;
         this.listener=listener;
@@ -48,7 +50,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
     }
     void follow(VideoAudio audio,int delay){this.delay=delay;this.audio=audio;}
     void preview(int ms){preview=ms;}
-    int displayedMillis(){return (int)(displayedUs/1000L);}
+    int displayedMillis(){long value=displayedUs;return value<0?-1:(int)(value/1000L);}
     int rendered(){return frames;}
     @Override protected void onMeasure(int width,int height){
         int w=MeasureSpec.getSize(width),h=MeasureSpec.getSize(height);
@@ -130,6 +132,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                     if(width<=0||height<=0||length<1||length>Integer.MAX_VALUE)throw new IOException("Video duration");
                     boolean rotate=f.containsKey(MediaFormat.KEY_ROTATION)&&f.getInteger(MediaFormat.KEY_ROTATION)%180!=0;
                     extractor.selectTrack(i);
+                    avc=MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime);
                     codec=MediaCodec.createDecoderByType(mime);
                     codec.configure(f,surface,null,0);
                     codec.start();
@@ -155,7 +158,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                 }
             }
         }
-        private boolean firstInput,showKey;
+        private boolean firstInput,showKey,avc;
         private void fill(int skipBefore)throws IOException{
             // Feed enough samples for reordered video while keeping shutdown responsive.
             for(int i=0;i<(skipBefore>0?12:5)&&!eof&&active();i++){
@@ -163,9 +166,18 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                 if(id<0)return;
                 ByteBuffer in=codec.getInputBuffer(id);
                 if(in==null)throw new IOException("No decoder buffer");
-                in.clear();
-                int size=extractor.readSampleData(in,0);
-                if(network!=null&&network.failed())throw new IOException("Network read failed");
+                int size;
+                for(int n=0;;n++){
+                    in.clear();
+                    size=extractor.readSampleData(in,0);
+                    if(network!=null&&network.failed())throw new IOException("Network read failed");
+                    // No other frame uses these slices. Skip only while
+                    // seeking and well before the first possible output.
+                    if(!avc||firstInput||skipBefore<=0||size<=0||n>=6||
+                            extractor.getSampleFlags()!=0||extractor.getSampleTime()<0||
+                            extractor.getSampleTime()>=skipBefore*1000L||!AvcSeek.disposable(in,size))break;
+                    extractor.advance();
+                }
                 if(size<0){
                     codec.queueInputBuffer(id,0,0,0,MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                     eof=true;
@@ -193,7 +205,9 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                 // Aim to have the nearest frame on screen when its sound arrives.
                 int lead=display.lead();
                 SyncClock.Picture point=current==null?null:current.timeline.at(SystemClock.elapsedRealtime(),Math.max(0,delay-lead));
-                int target=point==null?0:point.ms;
+                // Decode a linked start position behind the confirmation
+                // panel. Room connection and sound still require a tap.
+                int target=point==null?(first?0:startAt):point.ms;
                 if(point!=null&&point.moving)target+=Math.max(0,lead-delay);
                 // During a drag decode only an occasional keyframe. Leave
                 // the audio alone and perform one precise seek on release.
@@ -218,7 +232,7 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                     codec.flush();
                     extractor.seekTo(target*1000L,MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
                     held=-1;eof=ended=false;seeking=true;
-                    firstInput=showKey=track!=null;
+                    firstInput=true;showKey=track!=null;
                     if(current!=null&&track!=null)current.frameAt(displayedMillis());
                     lastPreview=-1;previewReady=false;
                     lastOutput=SystemClock.elapsedRealtime();
@@ -229,10 +243,10 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                     Thread.sleep(25);continue;
                 }
                 if(held<0){
-                    fill(seeking&&track!=null?target-65:-1);
+                    fill(seeking?target-65:-1);
                     // Decode-only references have no output. Don't wait five
                     // milliseconds per packet while the input queue is hungry.
-                    held=codec.dequeueOutputBuffer(info,seeking&&track!=null?350:5000);
+                    held=codec.dequeueOutputBuffer(info,seeking?350:5000);
                     if(held<0){
                         if(SystemClock.elapsedRealtime()-lastOutput>8000)throw new IOException("Video stalled");
                         continue;
@@ -245,7 +259,11 @@ final class VideoFrames extends TextureView implements TextureView.SurfaceTextur
                 if(frame&&!first&&!dragging&&ahead>halfFrame&&!(seeking&&ahead<=50)){
                     // Keep only a single output buffer. A paused clock simply
                     // leaves the next frame here until it becomes due.
-                    Thread.sleep(Math.min(20,ahead-halfFrame));continue;
+                    // When paused or waiting several seconds, there is no
+                    // need to wake for every frame of a high frame-rate file.
+                    if(point==null||!point.moving)Thread.sleep(22);
+                    else Thread.sleep(Math.min(20,ahead-halfFrame));
+                    continue;
                 }
                 boolean show=frame&&(first||dragging||ahead>=(seeking?-halfFrame:-55)||last);
                 boolean quick=showKey&&seeking&&frame&&!show&&!dragging;
