@@ -56,6 +56,9 @@ final class VideoScreen {
         online.addView(title);
         hint(online,"Watch here with sound on Sonos. Use Measure in the player to sync the picture.");
         query=new EditText(a);
+        // Let Android restore this field and its selection on rotation.
+        // Restoring a link must never start a search or change a room.
+        query.setId(R.id.video_query);
         query.setSingleLine();query.setTextSize(15);query.setTextColor(INK);query.setHintTextColor(SUB);
         query.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         query.setHint("Search or paste a YouTube link");

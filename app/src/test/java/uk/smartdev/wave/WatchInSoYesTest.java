@@ -38,6 +38,27 @@ public class WatchInSoYesTest {
         }
         return null;
     }
+    @Test public void rotatingWithAnEditedLinkKeepsTheTimeAndDoesNotPlay(){
+        House h=House.get(RuntimeEnvironment.getApplication());
+        h.busy="Test";
+        Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT,VideoLinks.WATCH+"AbC41_d-j6l?t=3");
+        String edited=VideoLinks.WATCH+"AbC41_d-j6l?t=38";
+        try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class,share).setup()){
+            EditText field=controller.get().findViewById(R.id.video_query);
+            field.setText(edited);field.setSelection(edited.length()-1);
+            controller.recreate();
+            MainActivity app=controller.get();
+            field=app.findViewById(R.id.video_query);
+            assertEquals(edited,field.getText().toString());
+            assertEquals(edited.length()-1,field.getSelectionStart());
+            assertNull(Shadows.shadowOf(app).getNextStartedActivity());
+            field.setText("");
+            controller.recreate();
+            EditText empty=controller.get().findViewById(R.id.video_query);
+            assertEquals("",empty.getText().toString());
+        }finally{h.busy="";}
+    }
     @Test public void shareOnlyPrefillsAndBothActionsStayInsideSoYes(){
         House h=House.get(RuntimeEnvironment.getApplication());h.busy="Test";h.selected="RINCON_A";
         h.rooms=Arrays.asList(new Sonos.Room("RINCON_A","Lab","192.168.5.10","RINCON_A"),
