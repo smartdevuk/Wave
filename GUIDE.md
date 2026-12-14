@@ -1,12 +1,12 @@
-# SoYes for Android · 3.5.0
+# SoYes for Android · 3.5.1
 
-**[Download SoYes 3.5.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.5.0/SoYes-3.5.0.apk)** · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
+**[Download SoYes 3.5.1 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.5.1/SoYes-3.5.1.apk)** · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
 
 [First listen](#first-listen) · [Rooms and scenes](#rooms-and-scenes) · [Video sync](#video-sync) · [YouTube](#watch-youtube-in-soyes) · [Android media controls](#android-media-controls) · [Stream phone audio](#stream-phone-audio) · [Sonos](#sonos) · [Podcasts](#podcasts) · [Music](#music) · [Plex](#using-plex) · [Troubleshooting](#testing-on-your-phone)
 
 ## Install or update
 
-**Already on 3.1, 3.2, 3.3 or 3.4?** Open the signed 3.5.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.5.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+**Already on 3.1 through 3.5.0?** Open the signed 3.5.1 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.5.1 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
 Download the APK on a phone or tablet running Android 10 or later. Open it in your browser’s downloads or the Files app. On a first install, choose **Install**. If Android asks, allow the app you used to open the APK to install it. You can turn that permission off again afterwards.
 
@@ -98,6 +98,8 @@ Double-tap the left or right edge to skip 10 seconds. Tap the full-screen icon o
 3. For a first listen, choose **Measure → Play first cue**. Tap **I hear it** on the first note of each of the three double chimes. Use **Check timing** to compare the flash and the note. Choose **Later** if the flash comes first, **Earlier** if you hear the note first. Apply the result and press **Play**.
 4. You can also choose **Measure** during playback. The video pauses for the test. SoYes saves the picture delay separately for YouTube in the main room, up to **7 seconds**. If you reached the previous limit, measure again or tap the picture delay number and set the slider to your reading. For example, 5.4 seconds is **5400 ms**.
 5. Drag the timeline to jump or skip ten seconds at a time. After a jump the player waits for the new picture before sending more sound. Audio already buffered by the speakers can take a moment to finish. Use Back to leave full screen or return to your results.
+
+If a public result opens but YouTube refuses the picture or sound, SoYes now checks for fresh streams once. Both tracks must work before you can choose **Play on** or **Measure**. If the service asks for sign-in or pauses requests, the player stops. You don't need to restart SoYes to try another recording.
 
 YouTube receives submitted searches and video IDs. Thumbnails and streams load from Google’s servers. SoYes uses an unofficial, signed-out interface that can change. It needs a recorded public video with a compatible H.264 picture and AAC soundtrack. Live streams, protected videos and videos that require signing in are unavailable. Some public videos can also be unavailable on a particular connection. If a stream fails to open, tap **Try again** when offered or go back to your results. Keep the player visible. This uses the same Android video player as your local files and needs no microphone or screen recording permission.
 
@@ -318,7 +320,7 @@ The result is `out/SoYes.apk`. For an aligned unsigned build, run `./build-local
 * The default build creates a personal test key at `~/.android/wave-test.p12` if missing. Test keys use the standard Android test password. Keep signing keys private and outside the repository.
 * To use your own existing key, set `WAVE_KEY` to its absolute path and supply `SOYES_STORE_PASS` through your environment if needed. The variable and default path keep their original names so previous local build setups keep working.
 * An in-place update needs the same signing key as the installed app. Use a separate emulator or device to test builds signed with a different key. Uninstalling the previous app removes local data.
-* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. SoYes 3.5.0 uses version code 20. Increment it for every new APK.
+* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. SoYes 3.5.1 uses version code 21. Increment it for every new APK.
 
 For the side-by-side ID, run `SOYES_DISTRIBUTION=1 ./build-local.sh unsigned` or `gradle -PsoyesDistribution :app:assembleRelease`. Leave the flag out to build the original ID. Use your own signing credentials for private builds.
 

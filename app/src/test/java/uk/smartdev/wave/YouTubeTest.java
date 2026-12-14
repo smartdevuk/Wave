@@ -30,7 +30,7 @@ public class YouTubeTest {
         });
         try{
             TrackSource.probe(v,a,(track,first,n)->{
-                if(track==a)throw new YouTube.Problem(YouTube.STREAM_ERROR);
+                if(track==a)throw new YouTube.StreamRefused();
                 return new byte[n];
             });
             fail("Required both tracks");
@@ -41,7 +41,7 @@ public class YouTubeTest {
     }
     @Test public void retryOnlyForStreamAndTransportFailures(){
         assertTrue(YouTube.canRetry(new IOException("transport")));
-        assertTrue(YouTube.canRetry(new YouTube.Problem(YouTube.STREAM_ERROR)));
+        assertTrue(YouTube.canRetry(new YouTube.StreamRefused()));
         assertFalse(YouTube.canRetry(new YouTube.Problem(YouTube.UNSUPPORTED)));
         assertFalse(YouTube.canRetry(new YouTube.Problem("Sign-in required")));
         assertFalse(YouTube.canRetry(new YouTube.Problem("Try again later")));

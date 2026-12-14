@@ -116,13 +116,16 @@ public final class VideoActivity extends Activity {
         wait.setBackgroundColor(DARK);wait.setGravity(Gravity.CENTER);wait.setOrientation(LinearLayout.VERTICAL);
         ProgressBar spinner=new ProgressBar(this);
         wait.addView(spinner,dp(40),dp(40));
-        wait.addView(label("Opening YouTube video…",16,INK),MATCH_PARENT,dp(70));
+        TextView status=label(getString(R.string.youtube_opening),16,INK);
+        wait.addView(status,MATCH_PARENT,dp(70));
         wait.addView(button("Cancel",false,this::finish),dp(150),dp(48));
         setContentView(wait);
         int max=getResources().getConfiguration().smallestScreenWidthDp>=600?1080:720;
         opening=new Thread(()->{
             try{
-                YouTube.Movie resolved=YouTube.open(target,max);
+                YouTube.Movie resolved=YouTube.open(target,max,()->main.post(()->{
+                    if(!released&&!isFinishing())status.setText(R.string.youtube_reconnecting);
+                }));
                 main.post(()->{
                     if(released||isFinishing())return;
                     movie=resolved;

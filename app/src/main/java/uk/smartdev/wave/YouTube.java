@@ -3,6 +3,7 @@ package uk.smartdev.wave;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Base64;
+import android.os.SystemClock;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -13,6 +14,8 @@ import java.net.URL;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 import java.util.*;
 
 /** A signed-out catalogue and VOD source. All requests run off the UI thread.
@@ -26,15 +29,20 @@ final class YouTube {
     private static final String WEB="2.20260903.01.00";
     static final String UA="com.google.visionos.youtube/1.02 (RealityDevice17,1; U; CPU visionOS 26_5 like Mac OS X; GB)";
     private static final SecureRandom random=new SecureRandom();
-    private static volatile String visitor="";
+    private static final Playback playback=new Playback(YouTube::api,TrackSource::request,SystemClock::elapsedRealtime);
     private static final String SIGN_IN="YouTube needs a sign-in for this video or connection. SoYes plays public videos signed out.";
-    static final String STREAM_ERROR="YouTube couldn’t load this stream. Try again or choose another video.";
+    private static final String STREAM_ERROR="YouTube declined this stream. Your room hasn’t changed. Try again later or choose another video.";
     static final String UNSUPPORTED="This video has no supported public MP4 stream. Try a different video.";
-    static final class Problem extends IOException {
+    static class Problem extends IOException {
         Problem(String message){super(message);}
     }
+    // Only a refused media range on an otherwise playable result can
+    // trigger a fresh lookup. Metadata refusals and rate limits are final.
+    static final class StreamRefused extends Problem {
+        StreamRefused(){super(STREAM_ERROR);}
+    }
     static boolean canRetry(Exception problem){
-        return !(problem instanceof Problem)||STREAM_ERROR.equals(problem.getMessage());
+        return !(problem instanceof Problem)||problem instanceof StreamRefused;
     }
     static String explain(Exception e){
         return e instanceof Problem?e.getMessage():"YouTube didn’t respond. Check your connection and try again.";
@@ -58,6 +66,9 @@ final class YouTube {
         final String url,type;
         final long size;
         final int duration;
+        // A late read from an old video must not invalidate a newer session.
+        private Guest guest;
+        void refused(){if(guest!=null)guest.refused=true;}
         Track(String url,String type,long size,int duration){this.url=url;this.type=type;this.size=size;this.duration=duration;}
     }
 
@@ -87,10 +98,9 @@ final class YouTube {
         c.setRequestProperty("User-Agent","SoYes/3.5");
         return c;
     }
-    private static JSONObject api(String method,JSONObject params)throws IOException,JSONException{
+    private static JSONObject api(String method,JSONObject params,String session)throws IOException,JSONException{
         if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
         boolean play="player".equals(method);
-        String session=visitor;
         JSONObject client=new JSONObject().put("hl","en").put("gl","GB");
         if(play){
             client.put("clientName","VISIONOS").put("clientVersion","1.02")
@@ -113,15 +123,7 @@ final class YouTube {
             byte[] body=params.toString().getBytes(StandardCharsets.UTF_8);
             c.setFixedLengthStreamingMode(body.length);
             try(OutputStream out=c.getOutputStream()){out.write(body);}
-            JSONObject response=new JSONObject(new String(read(c,6<<20),StandardCharsets.UTF_8));
-            JSONObject ctx=response.optJSONObject("responseContext");
-            if(ctx!=null&&!play){
-                String s=ctx.optString("visitorData","");
-                if(!s.isEmpty()&&s.length()<=4096&&!s.contains("\r")&&!s.contains("\n")){
-                    synchronized(YouTube.class){if(visitor.isEmpty())visitor=s;}
-                }
-            }
-            return response;
+            return new JSONObject(new String(read(c,6<<20),StandardCharsets.UTF_8));
         }finally{c.disconnect();}
     }
     static Bitmap cover(String id)throws IOException{
@@ -153,7 +155,8 @@ final class YouTube {
         return name(b.toString());
     }
     static List<Hit> search(String q)throws Exception{
-        JSONObject data=api("search",new JSONObject().put("query",q).put("params","EgIQAQ%3D%3D"));
+        // A working catalogue response says nothing about media access.
+        JSONObject data=api("search",new JSONObject().put("query",q).put("params","EgIQAQ%3D%3D"),"");
         if(!data.has("contents"))throw new IOException();
         return hits(data);
     }
@@ -184,14 +187,84 @@ final class YouTube {
                 items.put(id,new Hit(id,title,by,duration));
         }
     }
-    static Movie open(VideoLinks link,int preferredHeight)throws Exception{
-        if(visitor.isEmpty())api("visitor_id",new JSONObject());
-        JSONObject data=api("player",new JSONObject().put("videoId",link.id)
-                .put("contentPlaybackNonce",nonce(12)).put("t",nonce(9)));
-        Movie m=select(data,link,preferredHeight);
-        // Reject unavailable tracks before replacing anything on Sonos.
-        TrackSource.probe(m.video,m.audio,TrackSource::request);
-        return m;
+    interface Endpoint {
+        JSONObject post(String method,JSONObject params,String visitor)throws IOException,JSONException;
+    }
+
+    private static final class Guest {
+        final String id;
+        final long until;
+        volatile boolean refused;
+        Guest(String id,long until){this.id=id;this.until=until;}
+    }
+
+    /** Reuse a playback session only after both streams prove seekable.
+     * Search, covers and the foreground player never wait for this lock. */
+    static final class Playback {
+        static final long LIFETIME=4*60*60*1000L;
+        private final ReentrantLock opening=new ReentrantLock();
+        private final Endpoint endpoint;
+        private final TrackSource.Fetch fetch;
+        private final LongSupplier now;
+        private Guest verified;
+        Playback(Endpoint endpoint,TrackSource.Fetch fetch,LongSupplier now){
+            this.endpoint=endpoint;this.fetch=fetch;this.now=now;
+        }
+        private static void checkCancelled()throws InterruptedIOException{
+            if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+        }
+        private Guest begin()throws IOException,JSONException{
+            checkCancelled();
+            JSONObject data=endpoint.post("visitor_id",new JSONObject(),"");
+            JSONObject ctx=data.optJSONObject("responseContext");
+            Object raw=ctx==null?null:ctx.opt("visitorData");
+            if(!(raw instanceof String))throw new IOException();
+            String id=(String)raw;
+            if(id.isEmpty()||id.length()>4096)throw new IOException();
+            for(int i=0;i<id.length();i++){
+                if(id.charAt(i)<33||id.charAt(i)>126)throw new IOException();
+            }
+            return new Guest(id,now.getAsLong()+LIFETIME);
+        }
+        Movie open(VideoLinks link,int preferredHeight,Runnable reconnecting)throws Exception{
+            opening.lockInterruptibly();
+            try{
+                Guest session=verified;
+                if(session==null||session.refused||now.getAsLong()>=session.until){
+                    verified=null;
+                    session=begin();
+                }
+                for(int attempt=0;;attempt++){
+                    checkCancelled();
+                    JSONObject data=endpoint.post("player",new JSONObject().put("videoId",link.id)
+                            .put("contentPlaybackNonce",nonce(12)).put("t",nonce(9)),session.id);
+                    Movie m=select(data,link,preferredHeight);
+                    m.video.guest=m.audio.guest=session;
+                    checkCancelled();
+                    try{
+                        TrackSource.probe(m.video,m.audio,fetch);
+                    }catch(StreamRefused refused){
+                        // Both URLs belong to this response. Discard the pair,
+                        // even if only one failed, and never retry indefinitely.
+                        session.refused=true;
+                        verified=null;
+                        if(attempt!=0)throw refused;
+                        checkCancelled();
+                        reconnecting.run();
+                        Guest fresh=begin();
+                        if(fresh.id.equals(session.id))throw refused;
+                        session=fresh;
+                        continue;
+                    }
+                    checkCancelled();
+                    verified=session;
+                    return m;
+                }
+            }finally{opening.unlock();}
+        }
+    }
+    static Movie open(VideoLinks link,int preferredHeight,Runnable reconnecting)throws Exception{
+        return playback.open(link,preferredHeight,reconnecting);
     }
     static boolean trusted(String address){
         try{

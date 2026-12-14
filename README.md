@@ -6,7 +6,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 **Start an album in the kitchen. Add the living room. Turn down just the kitchen.** SoYes puts the song, the queue and room controls on your phone. It works with an existing Sonos system on the same home network.
 
-**[Download SoYes 3.5.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.5.0/SoYes-3.5.0.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
+**[Download SoYes 3.5.1 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.5.1/SoYes-3.5.1.apk)** · [SHA-256 checksums](downloads/SHA256SUMS) · [Setup and user guide](GUIDE.md)
 
 [Windows](https://github.com/smartdevuk/SoYes) · [macOS](https://github.com/smartdevuk/SoYes-Mac) · [Linux and Chromebook](https://github.com/smartdevuk/SoYes-Linux)
 
@@ -18,7 +18,7 @@ Free and open source. [MIT licence](LICENSE) for the SoYes code. No SoYes accoun
 
 ## Install or update
 
-**Already on 3.1, 3.2, 3.3 or 3.4?** Open the signed 3.5.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.5.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+**Already on 3.1 through 3.5.0?** Open the signed 3.5.1 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.5.1 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
 You’ll need Android 10 or later. Open the downloaded APK and choose **Install** or **Update**. Use the official Sonos app to set up speakers, add music services and install firmware updates.
 

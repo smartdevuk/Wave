@@ -29,8 +29,12 @@ final class TrackSource extends MediaDataSource {
         FutureTask<Void> sound=new FutureTask<>(()->{probe(audio,fetch);return null;});
         new Thread(sound,"SoYes check soundtrack").start();
         try{
-            probe(video,fetch);
+            // Check both results before repeating any request. A concurrent
+            // rate limit or transport failure takes priority over a 403.
+            YouTube.StreamRefused refused=null;
+            try{probe(video,fetch);}catch(YouTube.StreamRefused e){refused=e;}
             sound.get(15,TimeUnit.SECONDS);
+            if(refused!=null)throw refused;
         }catch(ExecutionException e){
             if(e.getCause() instanceof IOException)throw (IOException)e.getCause();
             throw new IOException("Soundtrack unavailable");
@@ -65,7 +69,10 @@ final class TrackSource extends MediaDataSource {
                 if(status==301||status==302||status==303||status==307||status==308){
                     address=c.getHeaderField("Location");continue;
                 }
-                if(status==403)throw new YouTube.Problem(YouTube.STREAM_ERROR);
+                if(status==403){
+                    track.refused();
+                    throw new YouTube.StreamRefused();
+                }
                 if(status==429)throw new YouTube.Problem("YouTube has paused requests from this connection. Try again later.");
                 String expected="bytes "+start+"-"+end+"/"+track.size;
                 if(status!=206||!expected.equals(c.getHeaderField("Content-Range"))||
