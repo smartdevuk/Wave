@@ -224,6 +224,9 @@ final class YouTube {
             for(int i=0;i<id.length();i++){
                 if(id.charAt(i)<33||id.charAt(i)>126)throw new IOException();
             }
+            // The visitor response escapes Base64 padding. The player expects
+            // the raw value in both places. Form decoding would corrupt '+'.
+            id=id.replace("%3D","=").replace("%3d","=");
             return new Guest(id,now.getAsLong()+LIFETIME);
         }
         Movie open(VideoLinks link,int preferredHeight,Runnable reconnecting)throws Exception{

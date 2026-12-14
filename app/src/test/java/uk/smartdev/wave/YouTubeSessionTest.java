@@ -129,6 +129,15 @@ public class YouTubeSessionTest {
         assertEquals(1,f.starts);
         assertEquals(HOST+"guest2-video",f.open(OTHER).video.url);
     }
+    @Test public void playbackSendsPaddedSessionIdsWithoutFormDecoding()throws Exception{
+        for(String id:new String[]{"a+b%3D","a+b%3d","a+b=","ab%3D%3d","ab==","abcd"}){
+            Fake f=new Fake();f.fixed=id;
+            f.open(ID);f.open(OTHER);
+            String expected=id.startsWith("a+b")?"a+b=":id.equals("abcd")?id:"ab==";
+            assertEquals(Arrays.asList(expected,expected),f.guests);
+            assertEquals(1,f.starts);
+        }
+    }
     @Test public void malformedVisitorDataNeverReachesHeaders(){
         for(String value:new String[]{"","a b","bad\r\nbad","\u007f",new String(new char[4100]).replace('\0','x')}){
             Fake f=new Fake();f.fixed=value;
