@@ -249,16 +249,26 @@ public class ShowcaseTest {
                 } else store.enqueue(e);
             }
             call(a,"chooseTab",2);
-            ((PodcastScreen)get(a,"podcasts")).nowPlaying();
+            PodcastScreen podcasts=(PodcastScreen)get(a,"podcasts");
+            podcasts.nowPlaying();
             capture("podcasts");
-            View podcastRoot=(View)get(get(a,"podcasts"),"root");
-            assertTrue(action(podcastRoot,"Jump to").performClick());
-            AlertDialog jump=ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(action(jump.getWindow().getDecorView(),"Halfway · 24:00").performClick());
-            jump.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(300,TimeUnit.MILLISECONDS);
-            capture("podcast-jump",jump);
-            jump.dismiss();
+            assertTrue(podcasts.back());
+            PodcastStore.Show series=new PodcastStore.Show();
+            series.title=player.current.show;series.art=player.current.art;
+            series.feed=player.current.feed;series.artist="Signal Radio";
+            series.episodes.add(player.current);
+            for(int i=1;i<=5;i++){
+                PodcastStore.Episode episode=new PodcastStore.Episode();
+                episode.title=new String[]{"The cable under the sea","Who owns the sky?",
+                        "The last dial-up town","A quiet corner of the internet","The midnight broadcast"}[i-1];
+                episode.feed=series.feed;episode.show=series.title;episode.art=series.art;
+                episode.url="https://example.org/packet/"+i+".mp3";
+                episode.duration=new int[]{1950,2322,2460,1725,2085}[i-1];
+                episode.date=player.current.date-i*7*86400000L;
+                series.episodes.add(episode);
+            }
+            call(podcasts,"openShow",series);
+            capture("podcast-episodes");
             player.playing=false;
 
             call(a,"chooseTab",3);

@@ -38,15 +38,19 @@ public class PodcastEpisodeScreenTest {
         ExecutorService work=(ExecutorService)get(p,"worker");
         try(ActivityController<MainActivity> c=Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a=c.get();
-            a.house.prefs.edit().putBoolean("notified",true).apply();
             call(a,"chooseTab",2);
             PodcastScreen screen=(PodcastScreen)get(a,"podcasts");
             View root=(View)get(screen,"root");
             call(screen,"openShow",show);
             assertNull(action(root,"Jump to"));
-            assertTrue(action(root,"Play "+e.title).performClick());
-            assertNotNull(action(root,"Jump to"));
+            assertNull(action(root,"Start at"));
+            assertTrue(action(root,"Play episode "+e.title).performClick());
+            assertNull(action(root,"Jump to"));
+            assertNull(action(root,"Start at"));
+            assertNotNull(action(root,"Episode position"));
             assertNotNull(action(root,"Cancel episode"));
+            assertNull(shadowOf(a).getLastRequestedPermission());
+            assertFalse(a.house.prefs.getBoolean("notified",false));
             assertNull(action(root,"Refresh episodes"));
             assertFalse(p.confirmed());
             assertEquals(1,db.queue().size());
@@ -61,7 +65,7 @@ public class PodcastEpisodeScreenTest {
                 assertTrue(p.error,p.confirmed());
                 c.restart().start().resume();
                 shadowOf(Looper.getMainLooper()).idle();
-                assertNotNull(action(root,"Jump to"));
+                assertNotNull(action(root,"Episode position"));
                 assertNotNull(action(root,"Pause podcast"));
                 assertEquals(2000,p.duration);
                 assertTrue(db.queue().isEmpty());
@@ -70,15 +74,17 @@ public class PodcastEpisodeScreenTest {
                 assertNotNull(action(root,"Play "+e.title));
                 assertTrue(p.playing);
                 shadowOf(Looper.getMainLooper()).idleFor(1500,TimeUnit.MILLISECONDS);
-                assertTrue(action(root,"Open podcast player").performClick());
-                assertNotNull(action(root,"Jump to"));
+                int session=p.requestId();
+                assertTrue(action(root,"Play "+e.title).performClick());
+                assertEquals(session,p.requestId());
+                assertNotNull(action(root,"Episode position"));
                 assertTrue(action(root,"Back").performClick());
                 assertNotNull(action(root,"Refresh episodes"));
                 // Resuming a paused episode at a measured time beyond the feed length
                 // must not clamp to the shorter estimate when the service restarts.
                 p.pause();
                 call(screen,"listen",e,1920);
-                assertNotNull(action(root,"Jump to"));
+                assertNotNull(action(root,"Episode position"));
                 assertEquals(1920,p.position);
                 a.onBackPressed();
                 work.submit(()->{}).get(5,TimeUnit.SECONDS);

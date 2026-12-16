@@ -19,7 +19,7 @@ final class WaveformBar extends SeekBar {
     private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
     private float[] peaks, bars=new float[0];
     private LinearGradient tint;
-    private boolean cancelled;
+    private boolean cancelled, episode;
     private float fraction;
 
     WaveformBar(Context c){
@@ -31,6 +31,15 @@ final class WaveformBar extends SeekBar {
         setContentDescription("Seek in track");
         pen.setStrokeCap(Paint.Cap.ROUND);
         setFocusable(true);
+    }
+    void setEpisode(boolean value){
+        if(episode==value)return;
+        episode=value;
+        int inset=px(getContext(),episode?10:3);
+        setPadding(inset,0,inset,0);
+        setContentDescription(episode?"Episode position":"Seek in track");
+        rebuild();
+        invalidate();
     }
     boolean measured(){return peaks!=null;}
     boolean cancelled(){return cancelled;}
@@ -46,7 +55,7 @@ final class WaveformBar extends SeekBar {
     }
     void describe(String elapsed,String duration){
         if(Build.VERSION.SDK_INT>=30){
-            String state=elapsed+" of "+duration+(measured()?", audio waveform":", decorative wave");
+            String state=elapsed+" of "+duration+(episode?"":measured()?", audio waveform":", decorative wave");
             if(!state.contentEquals(String.valueOf(getStateDescription())))setStateDescription(state);
         }
     }
@@ -56,7 +65,7 @@ final class WaveformBar extends SeekBar {
     }
     private void rebuild(){
         float l=getPaddingLeft(),r=getWidth()-getPaddingRight(),mid=getHeight()/2f;
-        if(r<=l || mid<=0)return;
+        if(r<=l || mid<=0 || episode && !measured())return;
         int count=Math.max(1,Math.round((r-l)/(3.45f*dp)));
         float pitch=(r-l)/count;
         bars=new float[4*count];
@@ -79,10 +88,25 @@ final class WaveformBar extends SeekBar {
     }
     @Override protected synchronized void onDraw(Canvas c){
         float l=getPaddingLeft(),r=getWidth()-getPaddingRight(),h=getHeight();
-        if(bars.length==0 || r<=l)return;
+        if(r<=l)return;
         boolean focus=isPressed() || (isFocused() && !isInTouchMode());
         float ratio=(getProgress()+(isPressed()?0:fraction))/Math.max(1,getMax());
         float x=l+(r-l)*Math.min(1f,ratio);
+        // A plain rail makes the whole episode easy to scrub, including
+        // before audio is available. Keep real waveforms for local files.
+        if(episode && !measured()){
+            pen.setShader(null);
+            pen.setStrokeWidth(5*dp);
+            pen.setColor(0xff455365);
+            c.drawLine(l,h/2,r,h/2,pen);
+            if(isEnabled()){
+                pen.setColor(MINT);
+                if(x>l)c.drawLine(l,h/2,x,h/2,pen);
+                handle(c,x,h/2,focus);
+            }
+            return;
+        }
+        if(bars.length==0)return;
         pen.setStrokeWidth(2.05f*dp);
         int s=c.save();
         c.clipRect(0,0,x-2.4f*dp,h);
@@ -95,7 +119,16 @@ final class WaveformBar extends SeekBar {
         pen.setStrokeWidth((focus?3f:2f)*dp);
         pen.setColor(focus?GREEN:SOFT);
         c.drawLine(x,3*dp,x,h-3*dp,pen);
-        if(focus)c.drawCircle(x,h/2,4*dp,pen);
+        if(episode)handle(c,x,h/2,focus);
+        else if(focus)c.drawCircle(x,h/2,4*dp,pen);
+    }
+    private void handle(Canvas c,float x,float y,boolean focus){
+        if(focus){
+            pen.setColor(0x3242f5cf);
+            c.drawCircle(x,y,15*dp,pen);
+        }
+        pen.setColor(MINT);
+        c.drawCircle(x,y,(focus?10:8)*dp,pen);
     }
     @Override public boolean onTouchEvent(MotionEvent event){
         // A vertical scroll cancels Android's seek gesture. Never commit its intermediate value.

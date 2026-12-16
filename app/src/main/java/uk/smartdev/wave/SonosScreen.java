@@ -34,7 +34,7 @@ final class SonosScreen {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private static final ExecutorService reads = Executors.newFixedThreadPool(3);
     private static final ExecutorService commands = Executors.newSingleThreadExecutor();
-    private LinearLayout card, empty, roomLine, status, timeline, controls, volumeLine, podcastControls;
+    private LinearLayout card, empty, roomLine, status, timeline, controls, volumeLine;
     private TextView room, state, title, artist, album, elapsed, duration, volumeValue, hint;
     private ImageView cover;
     private Glyph sourceIcon;
@@ -271,12 +271,6 @@ final class SonosScreen {
             }
         });
         player.addView(timeline);
-        podcastControls=a.row();
-        podcastControls.setVisibility(View.GONE);
-        podcastStep("−15 s","Back 15 seconds",-15);
-        a.add(podcastControls,PodcastJump.button(a,"Jump to",this::choosePodcastTime),WRAP_CONTENT,WRAP_CONTENT);
-        podcastStep("+30 s","Forward 30 seconds",30);
-        player.addView(podcastControls);
 
         controls=a.row(); controls.setGravity(Gravity.CENTER);
         elapsed=a.mono("0:00",12,SUB);
@@ -379,7 +373,7 @@ final class SonosScreen {
         volume.setProgress(level==null?0:level);
         volumeValue.setText(level==null?"–":level.toString());
     }
-    private static String clock(int total) { return PodcastJump.time(total); }
+    private static String clock(int total) { return playbackTime(total); }
     private boolean capture() {
         StreamService.Session s=StreamService.active;
         return s!=null && s.room.id.equals(house.selected);
@@ -448,9 +442,7 @@ final class SonosScreen {
         }
         bindCoverSave(library,remote);
         boolean episode=podcast!=null && podcast.current!=null;
-        podcastControls.setVisibility(episode?View.VISIBLE:View.GONE);
-        if (episode) for(int i=0;i<podcastControls.getChildCount();i++)
-            enable(podcastControls.getChildAt(i),!changing);
+        scrub.setEpisode(episode);
         boolean seekable=loaded && !tv() && !capture && !radio() && now.duration>0 && now.position>=0;
         timeline.setVisibility(seekable?View.VISIBLE:View.GONE);
         elapsed.setVisibility(seekable || episode?View.VISIBLE:View.INVISIBLE);
@@ -511,25 +503,6 @@ final class SonosScreen {
         Room destination=player.target;
         return player.remote && destination!=null && destination.id.equals(house.selected)
                 && player.ownsRemote(now.uri)?player:null;
-    }
-    private void podcastStep(String label,String description,int delta) {
-        TextView step=a.label(label,15,SOFT);
-        step.setGravity(Gravity.CENTER);
-        step.setBackground(a.touch(0,0,16));
-        a.button(step,description,v->{ if (podcast()!=null) seek(currentSecond()+delta); });
-        a.flex(podcastControls,step,48);
-    }
-    private void choosePodcastTime() {
-        PodPlayer p=podcast();
-        if (p==null || changing) return;
-        int session=p.requestId(), view=generation;
-        PodcastJump.show(a,this::showSheet,false,currentSecond(),()->now==null?0:now.duration,seconds->{
-            if (!visible || view!=generation || p!=podcast() || session!=p.requestId() || !selected.equals(key())) {
-                toast("Playback changed. Choose a time again.");
-                return;
-            }
-            seek(seconds);
-        });
     }
     private void skip(boolean forward){
         PodPlayer player=podcast();

@@ -2,7 +2,6 @@ package uk.smartdev.wave;
 
 import android.content.Context;
 import android.graphics.*;
-import android.view.MotionEvent;
 import android.view.View;
 import android.widget.SeekBar;
 import java.util.Locale;
@@ -15,6 +14,11 @@ final class Instruments {
             TILE=0xff1b242f, TILE_EDGE=0xff354351,
             SELECTED=0xff11332f, SELECTED_EDGE=0xff206255;
     static int px(Context c, float n) { return Math.round(n*c.getResources().getDisplayMetrics().density); }
+    static String playbackTime(int seconds) {
+        int s=Math.max(0,seconds);
+        return s>=3600?String.format(Locale.UK,"%d:%02d:%02d",s/3600,s/60%60,s%60):
+                String.format(Locale.UK,"%d:%02d",s/60,s%60);
+    }
     static class Icon extends View {
         final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         final Path path = new Path();
@@ -150,15 +154,6 @@ final class Instruments {
         final float d;
         final boolean master;
         boolean linked=true;
-        private boolean cancelled;
-        boolean cancelled() { return cancelled; }
-        // Only observe cancellation while Android's SeekBar dispatches the
-        // listener callbacks. Touch, keyboard and accessibility stay native.
-        @Override public boolean dispatchTouchEvent(MotionEvent event) {
-            cancelled=event.getActionMasked()==MotionEvent.ACTION_CANCEL;
-            try { return super.dispatchTouchEvent(event); }
-            finally { cancelled=false; }
-        }
         Level(Context c, boolean master) {
             super(c);
             this.master=master;

@@ -62,13 +62,13 @@ public class PodcastNavigationTest {
         db.enqueue(a);db.enqueue(b);db.enqueue(c);
         try(ActivityController<MainActivity> activity=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity main=activity.get();
-            main.house.prefs.edit().putBoolean("notified",true).apply();
             decor=main.getWindow().getDecorView();
             click("Podcasts");click("Up next");
             assertNull(find(decor,"Previous episode"));
             click("Play Alpha");
-            // Service is not ready yet. Navigation and queue removal must wait.
-            assertNull(find(decor,"Previous episode"));
+            // Show the controls immediately, but keep the queue intact until playback starts.
+            assertNotNull(find(decor,"Episode position"));
+            assertNotNull(find(decor,"Cancel episode"));
             assertEquals(3,db.queue().size());
             Intent request=shadowOf(app).getNextStartedService();
             assertEquals(PodService.class.getName(),request.getComponent().getClassName());
@@ -108,6 +108,8 @@ public class PodcastNavigationTest {
                 db.enqueue(blocked);click("Up next");click("Play Blocked");drain();
                 assertFalse(player.playing);assertFalse(player.confirmed());
                 assertFalse(player.error.isEmpty());
+                assertNotNull(find(decor,"Play podcast"));
+                main.onBackPressed();drain();
                 assertNull(find(decor,"Previous episode"));
                 assertEquals("Blocked",db.queue().get(0).title);
             } finally { ctrl.destroy(); }

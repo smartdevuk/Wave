@@ -433,15 +433,12 @@ final class PodPlayer {
     void phoneError(PodService s,String message) {
         if (service==s) fail(generation,message);
     }
-    // Some feeds have no duration until Android opens the media. Don't play
-    // from zero or replace the last good position if a new start time is invalid.
-    boolean acceptLength(int length) {
-        if (length<=0) return true;
+    // A drag during loading uses the feed's estimate. Respect the actual
+    // end of the audio if Android reports a shorter version.
+    void preparedLength(int length) {
+        if (length<=0) return;
         duration=length;
-        if (pendingSeek<length) return true;
-        position=store.position(current);
-        fail(generation,"Choose a time before "+PodcastJump.time(length)+".");
-        return false;
+        if (pendingSeek>=length) position=length-1;
     }
     void started(int length) {
         if (length>0) duration=length;
