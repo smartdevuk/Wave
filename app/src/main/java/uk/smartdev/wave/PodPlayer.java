@@ -205,7 +205,9 @@ final class PodPlayer {
         target=dest;
         remote=dest!=null;
         position=Math.max(0,store.position(e));
-        duration=Math.max(0,e.duration);
+        // When restarting the same episode, keep the measured length. Feeds
+        // sometimes describe a shorter edit than the stream the phone received.
+        if (!same || duration<=0) duration=Math.max(0,e.duration);
         busy=true;
         playing=false;
         if(remote) {
@@ -430,6 +432,16 @@ final class PodPlayer {
     }
     void phoneError(PodService s,String message) {
         if (service==s) fail(generation,message);
+    }
+    // Some feeds have no duration until Android opens the media. Don't play
+    // from zero or replace the last good position if a new start time is invalid.
+    boolean acceptLength(int length) {
+        if (length<=0) return true;
+        duration=length;
+        if (pendingSeek<length) return true;
+        position=store.position(current);
+        fail(generation,"Choose a time before "+PodcastJump.time(length)+".");
+        return false;
     }
     void started(int length) {
         if (length>0) duration=length;

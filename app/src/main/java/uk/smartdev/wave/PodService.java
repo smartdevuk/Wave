@@ -163,7 +163,7 @@ public final class PodService extends Service {
                     main.removeCallbacks(timeout);
                     prepared=true;
                     int length=p.getDuration()/1000;
-                    if (length>0) model.duration=length;
+                    if (!model.acceptLength(length)) return;
                     if (model.position>0 && (length<=0 || model.position<length))
                         p.seekTo(model.position*1000L,MediaPlayer.SEEK_CLOSEST);
                     else model.position=0;

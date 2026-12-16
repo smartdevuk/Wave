@@ -216,7 +216,8 @@ public final class MainActivity extends Activity {
         chooseTab(tileStart?0:saved!=null?saved.getInt("tab",0):speaker?1:
                 getIntent().getBooleanExtra("podcast",false)?2:getIntent().getBooleanExtra("music",false)?3:0);
         if(saved==null)sharedVideo(getIntent());
-        if(tab==2 && saved==null && getIntent().getBooleanExtra("podcast",false))podcasts.nowPlaying();
+        if(tab==2 && (saved==null?getIntent().getBooleanExtra("podcast",false):
+                saved.getBoolean("podcastPlayer")))podcasts.nowPlaying();
         render();
     }
     private void header() {
@@ -412,7 +413,7 @@ public final class MainActivity extends Activity {
         visible=false;
         updates.stop();
         if(tab==1)sonos.hide();
-        if(tab==2)podcasts.hide();
+        if(tab==2)podcasts.suspend();
         if(tab==3)music.hide();
         PodPlayer.get(this).visible(false);
         main.removeCallbacks(tick); main.removeCallbacks(refreshVolumes);
@@ -423,6 +424,7 @@ public final class MainActivity extends Activity {
         out.putString("videoRoom",videoRoom);
         if(videoMembers!=null)out.putStringArrayList("videoMembers",videoMembers);
         out.putString("request",awaitingId); out.putInt("tab",tab);
+        if(tab==2)out.putBoolean("podcastPlayer",podcasts.showingPlayer());
         super.onSaveInstanceState(out);
     }
     private void render() {
@@ -725,6 +727,7 @@ public final class MainActivity extends Activity {
         if(!onSpeakers){openPodcastPlayer();return;}
         int origin=tab;
         showSonos();
+        if(origin==2)offsets[2]=podcasts.afterRoomStart(offsets[2]);
         if(origin==2 || origin==3)playerReturn=origin;
         sonos.playbackStarted();
     }

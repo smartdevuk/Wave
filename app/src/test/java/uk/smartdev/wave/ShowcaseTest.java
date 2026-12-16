@@ -251,6 +251,14 @@ public class ShowcaseTest {
             call(a,"chooseTab",2);
             ((PodcastScreen)get(a,"podcasts")).nowPlaying();
             capture("podcasts");
+            View podcastRoot=(View)get(get(a,"podcasts"),"root");
+            assertTrue(action(podcastRoot,"Jump to").performClick());
+            AlertDialog jump=ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(action(jump.getWindow().getDecorView(),"Halfway · 24:00").performClick());
+            jump.getButton(AlertDialog.BUTTON_POSITIVE).requestFocus();
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(300,TimeUnit.MILLISECONDS);
+            capture("podcast-jump",jump);
+            jump.dismiss();
             player.playing=false;
 
             call(a,"chooseTab",3);

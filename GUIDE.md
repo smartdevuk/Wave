@@ -1,12 +1,12 @@
-# SoYes for Android · 3.5.1
+# SoYes for Android · 3.6.0
 
-**[Download SoYes 3.5.1 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.5.1/SoYes-3.5.1.apk)** · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
+**[Download SoYes 3.6.0 for Android](https://github.com/smartdevuk/Wave/releases/download/v3.6.0/SoYes-3.6.0.apk)** · [Checksums](downloads/SHA256SUMS) · [Back to the project](README.md)
 
 [First listen](#first-listen) · [Rooms and scenes](#rooms-and-scenes) · [Video sync](#video-sync) · [YouTube](#watch-youtube-in-soyes) · [Android media controls](#android-media-controls) · [Stream phone audio](#stream-phone-audio) · [Sonos](#sonos) · [Podcasts](#podcasts) · [Music](#music) · [Plex](#using-plex) · [Troubleshooting](#testing-on-your-phone)
 
 ## Install or update
 
-**Already on 3.1 through 3.5.0?** Open the signed 3.5.1 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.5.1 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
+**Already on 3.1 through 3.5.1?** Open the signed 3.6.0 APK and choose **Update**. It keeps your settings, playlists, podcasts and history. On 3.0.0, keep your original installation. SoYes 3.6.0 uses a different app ID and signing key and runs alongside 3.0.0 with separate data. To tell the two icons apart, open **Settings & help → About SoYes** and check the version. Both apps control the same speakers, so a change to a real group or queue is shared. Close the other app before starting a stream.
 
 Download the APK on a phone or tablet running Android 10 or later. Open it in your browser’s downloads or the Files app. On a first install, choose **Install**. If Android asks, allow the app you used to open the APK to install it. You can turn that permission off again afterwards.
 
@@ -158,7 +158,21 @@ Search by show name, paste an RSS or Atom feed link, or choose **Import subscrip
 
 Each episode can have its own cover. The episode list, Up next, Downloads, details and player use publisher images with the show cover or an icon as fallback. Tap a thumbnail to play and the title for notes. Refresh a show to pick up new artwork from the publisher. Thumbnails load as you scroll and are cached in memory.
 
-Starting a phone episode opens **Now playing** with the seek bar, skip, previous, next and playback speed controls. Tap **Up next** to choose a queued episode or **Recent** to go back to one you played this session. Previous puts the interrupted episode back in the queue. Android Back returns to browsing. The media notification reopens the player.
+Tap an episode cover to open **Now playing** immediately, even while the audio is loading. On the phone you’ll see the seek bar, skip, previous, next and playback speed controls. For a Sonos room, SoYes switches to the room player once the speaker confirms playback. Tap **Back** to browse the show without stopping playback. Use **Open player** beneath the show name to return to the controls. Tap **Up next** to choose a queued episode or **Recent** to go back to one you played this session. Previous puts the interrupted episode back in the queue. Android Back returns to browsing. The media notification reopens the player.
+
+### Pick up where you left off
+
+<p>
+  <img src="media/podcasts.png" width="31%" alt="Jump to between the elapsed time and episode length in Now playing">
+  <img src="media/podcast-jump.png" width="31%" alt="The Halfway button fills in 24 minutes for a 48-minute episode">
+</p>
+
+* **Before playing**, open the episode’s **…** menu, choose **Start at**, enter a time and tap **Play from here**. You can also use **Start at** in the episode notes.
+* **While listening**, tap **Jump to** in the podcast player or on the Sonos tab for the room playing the episode. Enter the time and tap **Jump**. A paused episode stays paused. The phone player briefly offers **Undo**.
+* **For a long episode**, enter 75 in Minutes and 20 in Seconds to reach 1:15:20. Leave unused boxes blank. **Halfway** uses the length in the feed until the player measures the audio, which can differ if a publisher inserts adverts. Check the time and adjust it before confirming.
+* Drag the position bar or waveform to skim, or use the 15-second back and 30-second forward controls. If SoYes has no duration yet, you can still enter a time. If the stream rejects a jump, try downloading the episode and playing the saved copy.
+
+### Choose an output
 
 Tap the output name under an episode to choose how to listen.
 
@@ -320,7 +334,7 @@ The result is `out/SoYes.apk`. For an aligned unsigned build, run `./build-local
 * The default build creates a personal test key at `~/.android/wave-test.p12` if missing. Test keys use the standard Android test password. Keep signing keys private and outside the repository.
 * To use your own existing key, set `WAVE_KEY` to its absolute path and supply `SOYES_STORE_PASS` through your environment if needed. The variable and default path keep their original names so previous local build setups keep working.
 * An in-place update needs the same signing key as the installed app. Use a separate emulator or device to test builds signed with a different key. Uninstalling the previous app removes local data.
-* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. SoYes 3.5.1 uses version code 21. Increment it for every new APK.
+* For a new release, update the version name and code in both `app/build.gradle` and `build-local.sh`. SoYes 3.6.0 uses version code 22. Increment it for every new APK.
 
 For the side-by-side ID, run `SOYES_DISTRIBUTION=1 ./build-local.sh unsigned` or `gradle -PsoyesDistribution :app:assembleRelease`. Leave the flag out to build the original ID. Use your own signing credentials for private builds.
 

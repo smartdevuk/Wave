@@ -2,6 +2,7 @@ package uk.smartdev.wave;
 
 import android.content.Context;
 import android.graphics.*;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.SeekBar;
 import java.util.Locale;
@@ -149,6 +150,15 @@ final class Instruments {
         final float d;
         final boolean master;
         boolean linked=true;
+        private boolean cancelled;
+        boolean cancelled() { return cancelled; }
+        // Only observe cancellation while Android's SeekBar dispatches the
+        // listener callbacks. Touch, keyboard and accessibility stay native.
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            cancelled=event.getActionMasked()==MotionEvent.ACTION_CANCEL;
+            try { return super.dispatchTouchEvent(event); }
+            finally { cancelled=false; }
+        }
         Level(Context c, boolean master) {
             super(c);
             this.master=master;

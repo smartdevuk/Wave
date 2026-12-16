@@ -108,7 +108,10 @@ final class PodcastScreen {
             main.post(tick);
         }
     }
-    void hide() { pendingStart=-1; visible=false; main.removeCallbacks(tick); closeKeyboard(); }
+    // Backgrounding during loading (for example to answer a permission prompt)
+    // should not lose a user-initiated start. Changing tabs deliberately cancels navigation.
+    void suspend() { visible=false; main.removeCallbacks(tick); closeKeyboard(); }
+    void hide() { pendingStart=-1; suspend(); }
     void destroy() {
         hide(); destroyed=true;
         for (Dialog dialog:new ArrayList<>(dialogs)) dialog.dismiss();
@@ -122,13 +125,23 @@ final class PodcastScreen {
     }
     void nowPlaying() {
         if (destroyed || recent()==null) return;
+        pendingStart=-1;
+        openPlayer();
+    }
+    private void openPlayer() {
         if (!fullPlayer) {
             ScrollView scroll=scroller();
             returnOffset=scroll==null?0:scroll.getScrollY();
         }
         closeKeyboard();
-        fullPlayer=true; priorList=false; playerCount=PAGE; pendingStart=-1;
+        fullPlayer=true; priorList=false; playerCount=PAGE;
         redraw(); a.scrollTop();
+    }
+    boolean showingPlayer() { return fullPlayer; }
+    int afterRoomStart(int offset) {
+        if (!fullPlayer || screen!=SERIES) return offset;
+        fullPlayer=false;
+        return returnOffset;
     }
     boolean back() {
         pendingStart=-1;
@@ -159,7 +172,9 @@ final class PodcastScreen {
         if (!destroyed) Toast.makeText(a.getApplicationContext(),s,Toast.LENGTH_SHORT).show();
     }
     private AlertDialog dialog(AlertDialog.Builder builder) {
-        AlertDialog d=builder.create();
+        return present(builder.create());
+    }
+    private AlertDialog present(AlertDialog d) {
         dialogs.add(d);
         d.setOnDismissListener(ignored->dialogs.remove(d));
         if (!destroyed && !a.isFinishing()) d.show();
@@ -172,11 +187,7 @@ final class PodcastScreen {
     private Episode recent() { return player.current!=null?player.current:db.recent(); }
     private int position(Episode e) { return Math.max(0,same(e,player.current)?player.position:db.position(e)); }
     private int duration(Episode e) { return same(e,player.current) && player.duration>0?player.duration:e.duration; }
-    private String time(int sec) {
-        sec=Math.max(0,sec);
-        return sec>=3600?String.format(Locale.UK,"%d:%02d:%02d",sec/3600,sec/60%60,sec%60):
-                         String.format(Locale.UK,"%d:%02d",sec/60,sec%60);
-    }
+    private String time(int sec) { return PodcastJump.time(sec); }
     private String summary(Episode e) {
         ArrayList<String> parts=new ArrayList<>();
         if (db.played(e)) parts.add("Played");
@@ -222,9 +233,14 @@ final class PodcastScreen {
         if (!player.busy && !player.playing && !player.error.isEmpty()) {
             pendingStart=-1;toast(player.error);
         }
-        redraw();
-        if (fullPlayer || screen==HOME) a.scrollTop();
-        else if(pendingStart>=0)toast(loadingLabel());
+        // Show transport controls straight away when starting from a show.
+        // Queue removal and the switch to a live Sonos room still require confirmation.
+        if (pendingStart>=0 && screen==SERIES && !fullPlayer) openPlayer();
+        else {
+            redraw();
+            if (fullPlayer || screen==HOME) a.scrollTop();
+            else if(pendingStart>=0)toast(loadingLabel());
+        }
         refresh();
     }
     void refresh() {
@@ -237,8 +253,9 @@ final class PodcastScreen {
             }
             if (player.confirmed()) {
                 pendingStart=-1;
-                redraw();
-                if (player.remote || !fullPlayer) a.playbackStarted(player.remote);
+                if (player.remote) a.playbackStarted(true);
+                else if (!fullPlayer) nowPlaying();
+                else redraw();
                 return;
             }
             if (opening!=null) opening.setText(loadingLabel());
@@ -690,6 +707,19 @@ final class PodcastScreen {
             a.gap(actions,8);
             actions.addView(action(followed?"Following":"Follow",!followed,()->follow(s)));
             hero.addView(actions);
+            if (displayed!=null && displayed.feed.equals(s.feed)) {
+                a.gap(hero,10);
+                LinearLayout link=a.row();
+                link.setMinimumHeight(a.dp(48));
+                link.setBackground(a.touch(SELECTED,SELECTED_EDGE,12));
+                a.pad(link,12,6,6);
+                link.addView(a.label("Open player",14,MINT));
+                a.gap(link,10);
+                a.flex(link,lines(a.label(displayed.title,13,SOFT),1),WRAP_CONTENT);
+                a.add(link,new Icon(a,"chevron",MINT,16),20,24);
+                a.button(link,"Open podcast player",v->nowPlaying());
+                hero.addView(link);
+            }
             root.addView(hero);
         }
         progress();
@@ -811,6 +841,16 @@ final class PodcastScreen {
         output(routeLine,true); a.gap(routeLine,5);
         status=a.mono("",11,GREEN);
         status.setMaxWidth(a.dp(102)); a.ellipsise(status); routeLine.addView(status);
+        undo=a.label("Undo",14,GREEN);
+        undo.setGravity(Gravity.CENTER);
+        undo.setBackground(a.touch(0,0,12));
+        a.button(undo,"Undo last seek",v->{
+            if (same(e,player.current) && undoSeconds>=0 && undoUrl.equals(e.url)) {
+                player.seek(undoSeconds); undoSeconds=-1; refresh();
+            }
+        });
+        a.add(routeLine,undo,68,48);
+        routeLine.setMinimumHeight(a.dp(48));
         hero.addView(routeLine);
         timeline=new Level(a,false); timeline.setContentDescription("Episode position");
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -819,23 +859,23 @@ final class PodcastScreen {
                 if (!user) return;
                 if (!dragging) jump(e,value); else left.setText(time(value));
             }
-            public void onStopTrackingTouch(SeekBar b) { dragging=false; jump(e,b.getProgress()); }
-        });
-        a.add(hero,timeline,MATCH_PARENT,34);
-        LinearLayout times=a.row();
-        left=a.mono("",12,SUB); right=a.mono("",12,SUB); right.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-        a.flex(times,left,WRAP_CONTENT);
-        undo=a.label("Undo",13,GREEN);
-        undo.setGravity(Gravity.CENTER);
-        undo.setBackground(a.touch(0,0,12));
-        a.button(undo,"Undo last seek",v->{
-            if (same(e,player.current) && undoSeconds>=0 && undoUrl.equals(e.url)) {
-                player.seek(undoSeconds); undoSeconds=-1; refresh();
+            public void onStopTrackingTouch(SeekBar b) {
+                if (timeline!=b) return;
+                dragging=false;
+                if (timeline.cancelled()) playerState(); else jump(e,b.getProgress());
             }
         });
-        a.add(times,undo,68,24);
-        a.flex(times,right,WRAP_CONTENT); hero.addView(times);
-        a.gap(hero,5);
+        a.add(hero,timeline,MATCH_PARENT,44);
+        LinearLayout times=a.row();
+        left=a.mono("",12,SUB); right=a.mono("",12,SUB); right.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
+        for (TextView t:new TextView[]{left,right}) {
+            t.setMaxLines(1);
+            t.setAutoSizeTextTypeUniformWithConfiguration(a.dp(9),a.dp(12),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        }
+        a.flex(times,left,44);
+        a.add(times,PodcastJump.button(a,"Jump to",()->chooseTime(e,false)),WRAP_CONTENT,WRAP_CONTENT);
+        a.flex(times,right,44); hero.addView(times);
+        a.gap(hero,10);
         LinearLayout controls=a.row(); controls.setGravity(Gravity.CENTER);
         rate=a.label("",14,SOFT); rate.setGravity(Gravity.CENTER);
         rate.setBackground(a.touch(0,0,20));
@@ -848,6 +888,9 @@ final class PodcastScreen {
         a.button(toggle,"Play episode",v->{
             if (player.busy) {
                 if(player.remote) player.endRemote();
+                else player.detach();
+                pendingStart=-1;
+                redraw();
                 return;
             }
             if (same(e,player.current) && player.playing) player.pause();
@@ -889,18 +932,20 @@ final class PodcastScreen {
         if (!dragging) {
             timeline.setEnabled(total>0);
             timeline.setMax(Math.max(1,total));
+            timeline.setKeyProgressIncrement(10);
             timeline.setProgress(total<=0?0:seconds);
             left.setText(time(seconds));
         }
         right.setText(total>0?time(total):"–:––");
-        undo.setVisibility(undoSeconds>=0 && undoUrl.equals(e.url) &&
-                android.os.SystemClock.uptimeMillis()<undoUntil?View.VISIBLE:View.INVISIBLE);
+        boolean canUndo=undoSeconds>=0 && undoUrl.equals(e.url) && android.os.SystemClock.uptimeMillis()<undoUntil;
+        undo.setVisibility(canUndo?View.VISIBLE:View.GONE);
+        status.setVisibility(canUndo?View.GONE:View.VISIBLE);
         String text=player.busy?"LOADING":playing?"PLAYING":seconds>0?"PAUSED":"READY";
         status.setText(text); status.setTextColor(playing?GREEN:SUB);
-        boolean cancel=player.remote && player.busy;
+        boolean cancel=player.busy;
         toggle.set(cancel?"stop":playing?"hold":"play",DEEP);
-        toggle.setContentDescription(cancel?"Stop Sonos playback":playing?"Pause podcast":"Play podcast");
-        toggle.setAlpha(player.busy && !cancel ? .55f : 1f);
+        toggle.setContentDescription(cancel?(player.remote?"Stop Sonos playback":"Cancel episode"):
+                playing?"Pause podcast":"Play podcast");
         rate.setText(player.remote?"1×":Float.toString(player.speed).replaceFirst("\\.0$","")+"×");
         rate.setTextColor(player.remote?FAINT:SOFT);
         String error=player.error==null?"":player.error;
@@ -912,6 +957,17 @@ final class PodcastScreen {
         if (!same(e,player.current)) return;
         undoSeconds=position(e); undoUrl=e.url; undoUntil=android.os.SystemClock.uptimeMillis()+8500;
         player.seek(Math.max(0,sec)); refresh();
+    }
+    private void chooseTime(Episode e,boolean start) {
+        int session=player.requestId();
+        PodcastJump.show(a,this::dialog,start,position(e),()->duration(e),seconds->{
+            if (!visible || destroyed) return;
+            if (session!=player.requestId() || !start && !same(e,player.current)) {
+                toast("Playback changed. Choose a time again.");
+                return;
+            }
+            if (start) listen(e,seconds); else jump(e,seconds);
+        });
     }
     private void speed() {
         if (player.remote) {
@@ -1053,6 +1109,8 @@ final class PodcastScreen {
         int at=queued(e);
         if (!same(e,player.current) || !player.playing)
             option(labels,jobs,(position(e)>0?"Resume on ":"Play on ")+routeLabel(),()->listen(e,-1));
+        boolean start=!same(e,player.current) || !player.playing;
+        option(labels,jobs,start?"Start at":"Jump to",()->chooseTime(e,start));
         Room selected=a.house.find(chosenRoute());
         if(selected==null)selected=a.house.leader();
         if(selected!=null && selected.id.equals(selected.coordinator)) {
@@ -1098,14 +1156,18 @@ final class PodcastScreen {
         names.addView(a.label(e.show,14,MINT)); a.flex(header,names,WRAP_CONTENT);
         body.addView(header); a.gap(body,11);
         body.addView(copy(summary(e))); a.gap(body,15);
-        body.addView(copy(e.description.isEmpty()?"No episode notes were provided.":e.description));
-        String action=same(e,player.current) && player.playing?"Player":position(e)>0?"Resume":"Play";
-        dialog(new AlertDialog.Builder(a).setView(scroll)
+        boolean start=!same(e,player.current) || !player.playing;
+        String action=!start?"Player":position(e)>0?"Resume":"Play";
+        AlertDialog info=new AlertDialog.Builder(a).setView(scroll)
                 .setNeutralButton("Options",(d,i)->episodeOptions(e))
                 .setNegativeButton("Close",null)
                 .setPositiveButton(action,(d,i)->{
                     if (same(e,player.current) && player.playing) a.playbackStarted(player.remote); else listen(e,-1);
-                }));
+                }).create();
+        body.addView(PodcastJump.button(a,start?"Start at":"Jump to",()->{info.dismiss(); chooseTime(e,start);}));
+        a.gap(body,15);
+        body.addView(copy(e.description.isEmpty()?"No episode notes were provided.":e.description));
+        present(info);
     }
     private void jumpOrPlay(Episode e,int t) {
         if (same(e,player.current) && player.playing) {jump(e,t); a.playbackStarted(player.remote);}
